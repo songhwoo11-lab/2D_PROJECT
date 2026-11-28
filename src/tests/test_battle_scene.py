@@ -17,6 +17,7 @@ from audio import (
 )
 from battle_scene import BattleResult, BattleScene
 import battle_scene
+from bullet import Bullet
 from enemy import (
     ENEMY_STAT_TINT_COLORS,
     ENEMY_STATS,
@@ -46,6 +47,7 @@ from game_config import (
     WORLD_WIDTH,
     player_max_hp,
 )
+from explosion import Explosion, ExplosionTarget
 import game_world
 import hud
 from player import Player
@@ -1498,6 +1500,46 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
         enemy.draw()
 
         self.assertEqual(grave_image.draws, [(100.0, 200.0, 96.0, 96.0)])
+        scene.close()
+
+    def test_bullets_pass_through_a_grave_without_hit_feedback(self):
+        scene, _ = self._make_scene()
+        enemy = self._spawn_basic(scene)
+        enemy.take_damage(enemy.hp)
+
+        bullet = Bullet(enemy.x, enemy.y, 0.0, image=object(), damage=5)
+        # depth 2 레이어를 새로 만들면 테스트 종료 후 world 구조가 남으므로
+        # 기존 적 레이어에 넣어 순회 판정만 확인한다.
+        game_world.add_object(bullet, depth=1)
+        bullet.update(0.0)
+
+        all_objects = [obj for layer in game_world.world for obj in layer]
+        self.assertIn(bullet, all_objects)
+        self.assertIsNone(bullet.hit_target)
+        self.assertIsNone(bullet.hit_result)
+        self.assertEqual(bullet.damage_dealt, 0)
+        self.assertEqual(enemy.hp, 0.0)
+        self.assertTrue(enemy.is_reviving)
+        scene._record_shot_feedback([bullet])
+        self.assertEqual(scene.shot_feedbacks, [])
+        scene.close()
+
+    def test_explosion_does_not_hit_a_grave(self):
+        scene, _ = self._make_scene()
+        enemy = self._spawn_basic(scene)
+        enemy.take_damage(enemy.hp)
+
+        explosion = Explosion(
+            enemy.x,
+            enemy.y,
+            200.0,
+            10.0,
+            ExplosionTarget.ENEMIES_ONLY,
+        )
+
+        self.assertEqual(explosion.apply(enemies=self._all_enemies()), ())
+        self.assertEqual(enemy.hp, 0.0)
+        self.assertTrue(enemy.is_reviving)
         scene.close()
 
     def test_revives_after_one_second_as_chosen_type_with_half_scaled_hp(self):

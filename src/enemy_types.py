@@ -66,6 +66,9 @@ class BasicEnemy(Enemy):
         return self._revive_type
 
     def take_damage(self, amount, source=None):
+        # 무덤 상태에서는 히트 판정 자체가 없으므로 추가 피해도 받지 않는다.
+        if self.is_reviving:
+            return False
         was_alive = self.is_alive
         defeated = super().take_damage(amount, source=source)
         if (

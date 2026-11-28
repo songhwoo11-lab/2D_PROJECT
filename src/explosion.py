@@ -49,7 +49,7 @@ class Explosion:
         for candidate in candidates:
             if candidate is None or candidate is self.owner:
                 continue
-            if isinstance(candidate, Enemy) and not candidate.is_alive:
+            if isinstance(candidate, Enemy) and not candidate.is_hittable:
                 continue
             distance = math.hypot(candidate.x - self.x, candidate.y - self.y)
             if distance <= self.radius + DISTANCE_EPSILON:

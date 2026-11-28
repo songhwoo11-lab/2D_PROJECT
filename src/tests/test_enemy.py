@@ -217,6 +217,42 @@ class EnemyHitboxSizeTests(unittest.TestCase):
 
         self.assertTrue(bullet.collides_with(enemy))
 
+    def test_dead_enemy_is_not_hittable(self):
+        enemy = Enemy(0.0, 0.0, ENEMY_STATS[EnemyType.BASIC])
+        bullet = Bullet(0.0, 0.0, 0.0, image=object())
+
+        enemy.take_damage(enemy.hp)
+
+        self.assertFalse(enemy.is_hittable)
+        self.assertFalse(bullet.collides_with(enemy))
+
+    def test_reviving_enemy_is_not_hittable(self):
+        class AlwaysRevive:
+            def random(self):
+                return 0.0
+
+        enemy = BasicEnemy(0, 0, revive_random_source=AlwaysRevive())
+        bullet = Bullet(0.0, 0.0, 0.0, image=object())
+
+        enemy.take_damage(enemy.hp)
+
+        self.assertTrue(enemy.is_reviving)
+        self.assertFalse(enemy.is_hittable)
+        self.assertFalse(bullet.collides_with(enemy))
+
+    def test_reviving_enemy_ignores_further_damage(self):
+        class AlwaysRevive:
+            def random(self):
+                return 0.0
+
+        enemy = BasicEnemy(0, 0, revive_random_source=AlwaysRevive())
+        enemy.take_damage(enemy.hp)
+        enemy.last_damage_source = DAMAGE_SOURCE_EXPLOSION
+
+        self.assertFalse(enemy.take_damage(10))
+        self.assertEqual(enemy.hp, 0.0)
+        self.assertEqual(enemy.last_damage_source, DAMAGE_SOURCE_EXPLOSION)
+
 
 class EnemyHpTrailTests(unittest.TestCase):
     def _enemy(self):

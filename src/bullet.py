@@ -41,7 +41,11 @@ class Bullet:
         self.y += math.sin(self.angle) * distance
         for layer in tuple(game_world.world):
             for obj in tuple(layer):
-                if isinstance(obj, Enemy) and self.collides_with(obj):
+                if (
+                    isinstance(obj, Enemy)
+                    and obj.is_hittable
+                    and self.collides_with(obj)
+                ):
                     self.hit_target = obj
                     self.hit_result = self.result_resolver()
                     self.damage_dealt = damage_for_result(
@@ -55,6 +59,8 @@ class Bullet:
             game_world.remove_object(self)
 
     def collides_with(self, enemy):
+        if not enemy.is_hittable:
+            return False
         return math.hypot(enemy.x - self.x, enemy.y - self.y) <= (
             enemy.hitbox_radius + self.radius
         )

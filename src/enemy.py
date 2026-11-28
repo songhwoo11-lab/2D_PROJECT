@@ -149,6 +149,11 @@ class Enemy:
     def is_alive(self):
         return self.hp > 0
 
+    @property
+    def is_hittable(self):
+        """Alive enemies can be hit; graves and reviving enemies cannot."""
+        return self.is_alive and not getattr(self, "is_reviving", False)
+
     def apply_stat_multiplier(self, multiplier):
         if multiplier < 0:
             raise ValueError("stat multiplier must be non-negative")
