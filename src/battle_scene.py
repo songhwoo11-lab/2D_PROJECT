@@ -27,7 +27,12 @@ from enemy import (
     Enemy,
     EnemyType,
 )
-from enemy_types import AssassinEnemy, ExplosiveEnemy, create_enemy
+from enemy_types import (
+    BASIC_ENEMY_REVIVE_HEALTH_RATIO,
+    AssassinEnemy,
+    ExplosiveEnemy,
+    create_enemy,
+)
 import game_world
 from game_camera import Camera
 from game_config import (
@@ -184,6 +189,8 @@ class BattleScene:
         gun_images=None,
         portal_image=None,
         portal_transition=False,
+        grave_image=None,
+        revive_random_source=None,
         audio=None,
     ):
         self.player = player
@@ -206,6 +213,12 @@ class BattleScene:
         self.health_image = health_image
         self.cooling_image = cooling_image
         self.portal_image = portal_image
+        self.grave_image = grave_image
+        self.revive_random_source = (
+            random.Random()
+            if revive_random_source is None
+            else revive_random_source
+        )
         self.audio = audio
         self._wave_music_started = False
         self.initial_player_position = (player.x, player.y)
@@ -316,9 +329,24 @@ class BattleScene:
             self.enemy_draw_rectangle,
             arrow_image=self.arrow_image,
             on_explode=self._play_boom_sound,
+            grave_image=self.grave_image,
+            revive_random_source=self.revive_random_source,
+            on_revive=self._revive_basic_enemy,
         )
         game_world.add_object(enemy, depth=1)
         return enemy
+
+    def _revive_basic_enemy(self, fallen_enemy, enemy_type):
+        """Replace a fallen basic enemy with its 50% HP successor."""
+        x, y = fallen_enemy.x, fallen_enemy.y
+        game_world.remove_object(fallen_enemy)
+        # 부활 시점의 웨이브/난이도 배율을 먼저 적용한 뒤 체력만 절반으로 줄인다.
+        revived_enemy = self._spawn_wave_enemy(enemy_type, x, y)
+        max_hp = revived_enemy.max_hp * BASIC_ENEMY_REVIVE_HEALTH_RATIO
+        revived_enemy.max_hp = max_hp
+        revived_enemy.hp = max_hp
+        revived_enemy.hp_trail.reset(revived_enemy.hp, revived_enemy.max_hp)
+        return revived_enemy
 
     def _start_battle_music(self):
         if self.audio is None or self._wave_music_started:
@@ -522,12 +550,25 @@ class BattleScene:
             if isinstance(obj, Enemy) and obj.is_alive
         )
 
+    def _reviving_enemy_count(self):
+        return sum(
+            1
+            for layer in game_world.world
+            for obj in layer
+            if isinstance(obj, Enemy) and getattr(obj, "is_reviving", False)
+        )
+
     def _remaining_enemy_count(self):
         unspawned = (
             self.wave_director.total_to_spawn
             - self.wave_director.spawned_count
         )
-        return self._alive_enemy_count() + len(self.spawn_warnings) + unspawned
+        return (
+            self._alive_enemy_count()
+            + self._reviving_enemy_count()
+            + len(self.spawn_warnings)
+            + unspawned
+        )
 
     def _update_waves(self, delta_time):
         if self.waves_cleared:
@@ -563,7 +604,7 @@ class BattleScene:
         if (
             self.wave_director.all_spawned
             and not self.spawn_warnings
-            and self._alive_enemy_count() == 0
+            and self._alive_enemy_count() + self._reviving_enemy_count() == 0
         ):
             if self.wave_director.advance():
                 self.cleared_wave = self.wave_director.current_wave - 1
@@ -1103,7 +1144,9 @@ class BattleScene:
             obj
             for layer in game_world.world
             for obj in tuple(layer)
-            if isinstance(obj, Enemy) and not obj.is_alive
+            if isinstance(obj, Enemy)
+            and not obj.is_alive
+            and not getattr(obj, "is_reviving", False)
         ]
         for enemy in defeated:
             self._reward_enemy_defeat(enemy)

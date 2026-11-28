@@ -415,6 +415,7 @@ class GameApp:
         )
         self.assets["bullet_image"] = pico2d.load_image(str(directory / "bullet.png"))
         self.assets["arrow_image"] = pico2d.load_image(str(directory / "arrow.png"))
+        self.assets["grave_image"] = pico2d.load_image(str(directory / "grave.png"))
         self.assets["ammo_image"] = pico2d.load_image(str(directory / "ammo.png"))
         self.assets["health_image"] = pico2d.load_image(
             str(directory / "health potion.png")
@@ -525,6 +526,7 @@ class GameApp:
             cooling_image=self.assets.get("cooling_image"),
             portal_image=self.assets.get("portal_image"),
             portal_transition=portal_transition,
+            grave_image=self.assets.get("grave_image"),
             total_waves=development_total_waves(),
             wave_spawn_rate=development_spawn_rate(),
             difficulty=self.state.difficulty,

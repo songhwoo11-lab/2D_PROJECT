@@ -1,6 +1,7 @@
 """Enemy archetypes backed by shared enemy behavior and stat data."""
 
 import math
+import random
 
 import pico2d
 
@@ -11,8 +12,30 @@ from explosion import Explosion, ExplosionTarget
 from game_config import DISTANCE_EPSILON
 
 
+# 기본 적이 생성될 때 10% 확률로 부활하도록 내장한다.
+BASIC_ENEMY_REVIVE_CHANCE = 0.10
+BASIC_ENEMY_REVIVE_DELAY_SECONDS = 1.0
+BASIC_ENEMY_REVIVE_HEALTH_RATIO = 0.5
+BASIC_ENEMY_REVIVE_TYPES = (
+    EnemyType.ARCHER,
+    EnemyType.ASSASSIN,
+    EnemyType.TANKER,
+    EnemyType.EXPLOSIVE,
+)
+
+
 class BasicEnemy(Enemy):
-    def __init__(self, x, y, image=None, player=None, draw_rectangle=None):
+    def __init__(
+        self,
+        x,
+        y,
+        image=None,
+        player=None,
+        draw_rectangle=None,
+        grave_image=None,
+        revive_random_source=None,
+        on_revive=None,
+    ):
         super().__init__(
             x,
             y,
@@ -21,6 +44,68 @@ class BasicEnemy(Enemy):
             player=player,
             draw_rectangle=draw_rectangle,
         )
+        revive_random = (
+            random if revive_random_source is None else revive_random_source
+        )
+        # 부활 여부와 부활할 적 종류는 생성 시점에 결정해 저장한다.
+        self.will_revive = revive_random.random() < BASIC_ENEMY_REVIVE_CHANCE
+        self._revive_type = None
+        if self.will_revive:
+            index = min(
+                int(revive_random.random() * len(BASIC_ENEMY_REVIVE_TYPES)),
+                len(BASIC_ENEMY_REVIVE_TYPES) - 1,
+            )
+            self._revive_type = BASIC_ENEMY_REVIVE_TYPES[index]
+        self.grave_image = grave_image
+        self.on_revive = on_revive
+        self.is_reviving = False
+        self.revival_remaining = 0.0
+
+    @property
+    def revive_type(self):
+        return self._revive_type
+
+    def take_damage(self, amount, source=None):
+        was_alive = self.is_alive
+        defeated = super().take_damage(amount, source=source)
+        if (
+            was_alive
+            and defeated
+            and self.will_revive
+            and source != DAMAGE_SOURCE_EXPLOSION
+        ):
+            self._begin_revival()
+        return defeated
+
+    def _begin_revival(self):
+        self.is_reviving = True
+        self.revival_remaining = BASIC_ENEMY_REVIVE_DELAY_SECONDS
+        if self.grave_image is not None:
+            self.image = self.grave_image
+
+    def update(self, delta_time):
+        super().update(delta_time)
+        if not self.is_reviving:
+            return
+        self.revival_remaining = max(
+            0.0, self.revival_remaining - delta_time
+        )
+        if self.revival_remaining > 0.0:
+            return
+        self.is_reviving = False
+        if self.on_revive is not None:
+            self.on_revive(self, self._revive_type)
+
+    def draw(self):
+        if not self.is_reviving:
+            super().draw()
+            return
+        if self.grave_image is None:
+            raise RuntimeError("Reviving BasicEnemy requires a grave image")
+        if self.draw_rectangle is None:
+            raise RuntimeError("BasicEnemy.draw requires a rectangle drawing function")
+        x, y = self._screen_position or (self.x, self.y)
+        self.grave_image.draw(x, y, self.radius * 2, self.radius * 2)
 
 
 class TankerEnemy(Enemy):
@@ -520,6 +605,9 @@ def create_enemy(
     draw_rectangle,
     arrow_image=None,
     on_explode=None,
+    grave_image=None,
+    revive_random_source=None,
+    on_revive=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -534,4 +622,8 @@ def create_enemy(
         kwargs["arrow_image"] = arrow_image
     if enemy_type is EnemyType.EXPLOSIVE and on_explode is not None:
         kwargs["on_explode"] = on_explode
+    if enemy_type is EnemyType.BASIC:
+        kwargs["grave_image"] = grave_image
+        kwargs["revive_random_source"] = revive_random_source
+        kwargs["on_revive"] = on_revive
     return enemy_class(x, y, **kwargs)

@@ -19,11 +19,20 @@ from battle_scene import BattleResult, BattleScene
 import battle_scene
 from enemy import (
     ENEMY_STAT_TINT_COLORS,
+    ENEMY_STATS,
     ENEMY_WHITE_TINT,
     Enemy,
     EnemyType,
+    enemy_stat_tint_color,
 )
-from enemy_types import BasicEnemy, ExplosiveEnemy
+from enemy_types import (
+    BASIC_ENEMY_REVIVE_HEALTH_RATIO,
+    ArcherEnemy,
+    AssassinEnemy,
+    BasicEnemy,
+    ExplosiveEnemy,
+    TankerEnemy,
+)
 from game_config import (
     AIM_CURSOR_RADIUS,
     DIFFICULTY_EASY,
@@ -47,7 +56,7 @@ from weapon import (
     MACHINE_GUN_GUN_ID,
     RIFLE_GUN_ID,
 )
-from waves import WaveDirector
+from waves import WaveDirector, wave_stat_multiplier
 
 
 class FakeBackground:
@@ -130,6 +139,16 @@ class StubRandom:
         return self.roll * (maximum - minimum) + minimum
 
 
+class ReviveRandomStub:
+    def __init__(self, rolls):
+        self.rolls = list(rolls)
+
+    def random(self):
+        if self.rolls:
+            return self.rolls.pop(0)
+        return 1.0
+
+
 class SequenceStubRandom(StubRandom):
     """Random stub that returns a fixed sequence of roll values."""
 
@@ -144,7 +163,13 @@ class SequenceStubRandom(StubRandom):
 
 
 def make_scene(
-    total_waves, spawn_rate, skip_countdown=True, audio=None, difficulty=None
+    total_waves,
+    spawn_rate,
+    skip_countdown=True,
+    audio=None,
+    difficulty=None,
+    grave_image=None,
+    revive_random_source=None,
 ):
     scene = BattleScene(
         Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
@@ -156,6 +181,8 @@ def make_scene(
         enemy_draw_circle=lambda *args: None,
         random_source=random.Random(0),
         difficulty=difficulty,
+        grave_image=grave_image,
+        revive_random_source=revive_random_source,
         audio=audio,
     )
     scene.wave_director = WaveDirector(
@@ -1410,6 +1437,183 @@ class BattleSceneRewardTests(unittest.TestCase):
         )
         self.assertEqual(self.scene.gun.reserve_ammo, 50)
         self.assertEqual(len(self.scene.pickups), 0)
+
+
+class BattleSceneEnemyRevivalTests(unittest.TestCase):
+    def tearDown(self):
+        game_world.clear()
+
+    def _make_scene(self, revive_type_index=0):
+        grave_image = FakeImage()
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            grave_image=grave_image,
+            revive_random_source=ReviveRandomStub(
+                [0.05, revive_type_index / 4.0]
+            ),
+        )
+        # 부활 동작만 확인하도록 남은 웨이브 스폰 큐를 비운다.
+        scene.wave_director.pending_spawns(1e9)
+        scene.spawn_warnings = []
+        return scene, grave_image
+
+    def _spawn_basic(self, scene):
+        return scene.spawn_enemy(
+            EnemyType.BASIC, scene.player.x + 300, scene.player.y
+        )
+
+    def _all_enemies(self):
+        return [
+            obj
+            for layer in game_world.world
+            for obj in layer
+            if isinstance(obj, Enemy)
+        ]
+
+    def test_player_kill_enters_grave_state_without_reward(self):
+        scene, grave_image = self._make_scene()
+        enemy = self._spawn_basic(scene)
+        scene.random_source = StubRandom(coin=4, roll=0.0)
+        remaining_before = scene._remaining_enemy_count()
+
+        enemy.take_damage(enemy.hp)
+        scene.update(0.0)
+
+        self.assertIn(enemy, self._all_enemies())
+        self.assertTrue(enemy.is_reviving)
+        self.assertIs(enemy.image, grave_image)
+        self.assertEqual(scene.coins, 0)
+        self.assertEqual(scene.pickups, [])
+        self.assertEqual(scene.health_pickups, [])
+        self.assertEqual(scene._remaining_enemy_count(), remaining_before)
+        scene.close()
+
+    def test_grave_image_is_drawn_during_revival_delay(self):
+        scene, grave_image = self._make_scene()
+        enemy = self._spawn_basic(scene)
+        enemy.set_screen_position(100.0, 200.0)
+        enemy.take_damage(enemy.hp)
+
+        enemy.draw()
+
+        self.assertEqual(grave_image.draws, [(100.0, 200.0, 96.0, 96.0)])
+        scene.close()
+
+    def test_revives_after_one_second_as_chosen_type_with_half_scaled_hp(self):
+        cases = (
+            (0, EnemyType.ARCHER, ArcherEnemy),
+            (1, EnemyType.ASSASSIN, AssassinEnemy),
+            (2, EnemyType.TANKER, TankerEnemy),
+            (3, EnemyType.EXPLOSIVE, ExplosiveEnemy),
+        )
+        for index, enemy_type, enemy_class in cases:
+            with self.subTest(enemy_type=enemy_type.value):
+                game_world.clear()
+                scene, _ = self._make_scene(revive_type_index=index)
+                enemy = self._spawn_basic(scene)
+                x, y = enemy.x, enemy.y
+                enemy.take_damage(enemy.hp)
+
+                scene.update(0.5)
+                self.assertTrue(enemy.is_reviving)
+                self.assertEqual(
+                    [obj for obj in self._all_enemies() if obj is not enemy], []
+                )
+
+                scene.update(0.5)
+
+                revived = [
+                    obj for obj in self._all_enemies() if obj is not enemy
+                ]
+                self.assertEqual(len(revived), 1)
+                self.assertIsInstance(revived[0], enemy_class)
+                self.assertNotIn(enemy, self._all_enemies())
+                self.assertEqual(revived[0].x, x)
+                self.assertEqual(revived[0].y, y)
+                multiplier = wave_stat_multiplier(
+                    scene.wave_director.current_wave, scene.difficulty
+                )
+                expected_hp = ENEMY_STATS[enemy_type].max_hp * multiplier * 0.5
+                self.assertEqual(revived[0].stat_multiplier, multiplier)
+                self.assertEqual(revived[0].max_hp, expected_hp)
+                self.assertEqual(revived[0].hp, expected_hp)
+                scene.close()
+
+    def test_revival_stats_follow_current_wave_and_difficulty(self):
+        cases = (
+            (DIFFICULTY_EASY, 1, 1),
+            (DIFFICULTY_EASY, 10, 2),
+            (DIFFICULTY_NORMAL, 1, 2),
+            (DIFFICULTY_NORMAL, 10, 4),
+            (DIFFICULTY_HARD, 1, 4),
+            (DIFFICULTY_HARD, 10, 6),
+        )
+        for difficulty, wave, multiplier in cases:
+            with self.subTest(difficulty=difficulty, wave=wave):
+                game_world.clear()
+                scene, _ = self._make_scene()
+                scene.difficulty = difficulty
+                scene.wave_director.current_wave = wave
+                enemy = self._spawn_basic(scene)
+                enemy.take_damage(enemy.hp)
+
+                scene.update(1.0)
+
+                revived = self._all_enemies()
+                self.assertEqual(len(revived), 1)
+                archer = revived[0]
+                base = ENEMY_STATS[EnemyType.ARCHER]
+                expected_hp = (
+                    base.max_hp
+                    * multiplier
+                    * BASIC_ENEMY_REVIVE_HEALTH_RATIO
+                )
+                self.assertEqual(archer.stat_multiplier, multiplier)
+                self.assertEqual(archer.max_hp, expected_hp)
+                self.assertEqual(archer.hp, expected_hp)
+                self.assertEqual(
+                    archer.attack_damage, base.attack_damage * multiplier
+                )
+                self.assertEqual(
+                    archer.stat_tint_color(),
+                    enemy_stat_tint_color(multiplier),
+                )
+                scene.close()
+
+    def test_wave_clear_waits_for_the_revival_to_finish(self):
+        scene, _ = self._make_scene()
+        enemy = self._spawn_basic(scene)
+
+        enemy.take_damage(enemy.hp)
+        scene.update(0.0)
+        self.assertTrue(enemy.is_reviving)
+        self.assertEqual(scene._remaining_enemy_count(), 1)
+        self.assertFalse(scene.waves_cleared)
+
+        scene.update(1.0)
+        revived = self._all_enemies()
+        self.assertEqual(len(revived), 1)
+        revived[0].take_damage(revived[0].hp)
+        scene.update(0.0)
+
+        self.assertTrue(scene.waves_cleared)
+        scene.close()
+
+    def test_explosion_kill_does_not_leave_a_grave(self):
+        scene, _ = self._make_scene()
+        victim = self._spawn_basic(scene)
+        bomber = scene.spawn_enemy(
+            EnemyType.EXPLOSIVE, victim.x + 10, victim.y
+        )
+        victim.hp = 10
+
+        bomber.take_damage(bomber.hp)
+        scene.update(0.0)
+
+        self.assertFalse(victim.is_reviving)
+        self.assertNotIn(victim, self._all_enemies())
+        scene.close()
 
 
 class BattleScenePickupImageTests(unittest.TestCase):

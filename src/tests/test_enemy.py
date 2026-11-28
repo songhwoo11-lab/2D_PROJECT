@@ -14,7 +14,14 @@ from enemy import (
     EnemyType,
     enemy_stat_tint_color,
 )
-from enemy_types import AssassinEnemy, BasicEnemy, ExplosiveEnemy
+from enemy_types import (
+    BASIC_ENEMY_REVIVE_CHANCE,
+    BASIC_ENEMY_REVIVE_DELAY_SECONDS,
+    BASIC_ENEMY_REVIVE_TYPES,
+    AssassinEnemy,
+    BasicEnemy,
+    ExplosiveEnemy,
+)
 from game_config import BULLET_SIZE
 
 
@@ -28,6 +35,24 @@ class FakePlayer:
 
     def take_damage(self, amount):
         self.damage_taken.append(amount)
+
+
+class ReviveRandomStub:
+    def __init__(self, rolls):
+        self.rolls = list(rolls)
+
+    def random(self):
+        if self.rolls:
+            return self.rolls.pop(0)
+        return 1.0
+
+
+class FakeGraveImage:
+    def __init__(self):
+        self.draws = []
+
+    def draw(self, x, y, width=None, height=None):
+        self.draws.append((x, y, width, height))
 
 
 class FakeAssassinImage:
@@ -270,6 +295,98 @@ class EnemyDamageSourceTests(unittest.TestCase):
         enemy.take_damage(5)
 
         self.assertEqual(enemy.last_damage_source, DAMAGE_SOURCE_EXPLOSION)
+
+
+class BasicEnemyRevivalTests(unittest.TestCase):
+    def _enemy(self, rolls, grave_image=None, on_revive=None):
+        return BasicEnemy(
+            0.0,
+            0.0,
+            revive_random_source=ReviveRandomStub(rolls),
+            grave_image=grave_image,
+            on_revive=on_revive,
+        )
+
+    def test_revival_chance_is_embedded_when_spawned(self):
+        reviver = self._enemy([0.05, 0.0])
+        survivor = self._enemy([0.5])
+
+        self.assertEqual(BASIC_ENEMY_REVIVE_CHANCE, 0.10)
+        self.assertTrue(reviver.will_revive)
+        self.assertFalse(survivor.will_revive)
+        self.assertIsNone(survivor.revive_type)
+
+    def test_revival_type_is_chosen_at_spawn_from_the_allowed_types(self):
+        for roll, expected in zip(
+            (0.0, 0.3, 0.6, 0.9), BASIC_ENEMY_REVIVE_TYPES
+        ):
+            with self.subTest(expected=expected):
+                enemy = self._enemy([0.05, roll])
+                self.assertEqual(enemy.revive_type, expected)
+
+    def test_player_kill_starts_the_grave_state(self):
+        grave_image = FakeGraveImage()
+        enemy = self._enemy([0.05, 0.0], grave_image=grave_image)
+
+        defeated = enemy.take_damage(enemy.hp)
+
+        self.assertTrue(defeated)
+        self.assertFalse(enemy.is_alive)
+        self.assertTrue(enemy.is_reviving)
+        self.assertEqual(
+            enemy.revival_remaining, BASIC_ENEMY_REVIVE_DELAY_SECONDS
+        )
+        self.assertIs(enemy.image, grave_image)
+
+    def test_hitting_a_grave_does_not_restart_the_revival_delay(self):
+        enemy = self._enemy([0.05, 0.0], grave_image=FakeGraveImage())
+        enemy.take_damage(enemy.hp)
+        enemy.update(0.4)
+
+        enemy.take_damage(5)
+        enemy.update(0.6)
+
+        self.assertFalse(enemy.is_reviving)
+        self.assertEqual(enemy.revival_remaining, 0.0)
+
+    def test_explosion_kill_does_not_start_the_grave_state(self):
+        enemy = self._enemy([0.05, 0.0], grave_image=FakeGraveImage())
+
+        enemy.take_damage(enemy.hp, source=DAMAGE_SOURCE_EXPLOSION)
+
+        self.assertFalse(enemy.is_reviving)
+
+    def test_revival_callback_runs_after_one_second(self):
+        calls = []
+        enemy = self._enemy(
+            [0.05, 0.0],
+            grave_image=FakeGraveImage(),
+            on_revive=lambda fallen, enemy_type: calls.append(
+                (fallen, enemy_type)
+            ),
+        )
+        enemy.take_damage(enemy.hp)
+
+        enemy.update(0.5)
+        self.assertEqual(calls, [])
+        self.assertEqual(enemy.revival_remaining, 0.5)
+
+        enemy.update(0.5)
+
+        self.assertEqual(calls, [(enemy, EnemyType.ARCHER)])
+        self.assertFalse(enemy.is_reviving)
+
+    def test_grave_state_draws_only_the_grave_image(self):
+        grave_image = FakeGraveImage()
+        enemy = self._enemy([0.05, 0.0], grave_image=grave_image)
+        rectangles = []
+        enemy.draw_rectangle = lambda *args: rectangles.append(args)
+        enemy.take_damage(enemy.hp)
+
+        enemy.draw()
+
+        self.assertEqual(grave_image.draws, [(0.0, 0.0, 96.0, 96.0)])
+        self.assertEqual(rectangles, [])
 
 
 class AssassinStealthTests(unittest.TestCase):
