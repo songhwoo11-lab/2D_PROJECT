@@ -8,6 +8,7 @@ from game_config import (
     DIFFICULTY_HARD,
     DIFFICULTY_NORMAL,
     TOTAL_WAVES,
+    WAVE_SPAWN_RATE_PER_SECOND,
 )
 from waves import (
     SPAWN_RADIUS_RANGES,
@@ -132,7 +133,7 @@ class WaveDirectorTests(unittest.TestCase):
         self.assertEqual(director.spawned_count, 0)
         self.assertFalse(director.all_spawned)
 
-    def test_spawns_fifty_enemies_per_second(self):
+    def test_spawns_ten_enemies_per_second(self):
         director = WaveDirector(random_source=random.Random(0))
         for _ in range(9):
             director.advance()
@@ -141,8 +142,10 @@ class WaveDirectorTests(unittest.TestCase):
             len(director.pending_spawns(1.0 / 60.0)) for _ in range(60)
         )
 
-        self.assertEqual(spawned, 50)
-        self.assertEqual(director.spawned_count, 50)
+        self.assertEqual(WAVE_SPAWN_RATE_PER_SECOND, 10.0)
+        self.assertEqual(director.spawn_rate, 10.0)
+        self.assertEqual(spawned, 10)
+        self.assertEqual(director.spawned_count, 10)
 
     def test_reports_all_spawned_after_the_queue_empties(self):
         director = WaveDirector(random_source=random.Random(0))

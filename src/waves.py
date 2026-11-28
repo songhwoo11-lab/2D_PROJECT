@@ -16,6 +16,9 @@ from game_config import (
 )
 
 
+# 프레임 시간을 나눠 누적할 때 생기는 부동소수점 오차를 보정한다.
+SPAWN_ACCUMULATOR_EPSILON = 1e-9
+
 SPAWN_RADIUS_RANGES = {
     EnemyType.BASIC: (1000.0, 2000.0),
     EnemyType.EXPLOSIVE: (1600.0, 2000.0),
@@ -199,10 +202,10 @@ class WaveDirector:
         if delta_time < 0:
             raise ValueError("delta_time must be non-negative")
         self._spawn_accumulator += self.spawn_rate * delta_time
-        count = int(self._spawn_accumulator)
+        count = int(self._spawn_accumulator + SPAWN_ACCUMULATOR_EPSILON)
         if count <= 0:
             return []
-        self._spawn_accumulator -= count
+        self._spawn_accumulator = max(0.0, self._spawn_accumulator - count)
         spawned = []
         for _ in range(min(count, len(self._queue))):
             spawned.append(self._queue.popleft())
