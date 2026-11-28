@@ -6,10 +6,13 @@ from bullet import Bullet
 from enemy import (
     DAMAGE_SOURCE_EXPLOSION,
     ENEMY_DEFAULT_RADIUS,
+    ENEMY_STAT_TINT_COLORS,
     ENEMY_STATS,
+    ENEMY_WHITE_TINT,
     SMALL_ENEMY_HITBOX_RADIUS,
     Enemy,
     EnemyType,
+    enemy_stat_tint_color,
 )
 from enemy_types import AssassinEnemy, BasicEnemy, ExplosiveEnemy
 from game_config import BULLET_SIZE
@@ -62,6 +65,76 @@ class EnemyStatScalingTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             enemy.apply_stat_multiplier(-1)
+
+
+class EnemyStatTintTests(unittest.TestCase):
+    def test_tint_gets_redder_at_two_four_and_six_times(self):
+        self.assertEqual(enemy_stat_tint_color(1), ENEMY_WHITE_TINT)
+        self.assertEqual(enemy_stat_tint_color(1.9), ENEMY_WHITE_TINT)
+        self.assertEqual(enemy_stat_tint_color(2), ENEMY_STAT_TINT_COLORS[2])
+        self.assertEqual(enemy_stat_tint_color(3), ENEMY_STAT_TINT_COLORS[2])
+        self.assertEqual(enemy_stat_tint_color(4), ENEMY_STAT_TINT_COLORS[4])
+        self.assertEqual(enemy_stat_tint_color(5), ENEMY_STAT_TINT_COLORS[4])
+        self.assertEqual(enemy_stat_tint_color(6), ENEMY_STAT_TINT_COLORS[6])
+
+    def test_red_tint_only_reduces_green_and_blue_channels(self):
+        for tint in ENEMY_STAT_TINT_COLORS.values():
+            with self.subTest(tint=tint):
+                self.assertEqual(tint[0], ENEMY_WHITE_TINT[0])
+                self.assertLess(tint[1], ENEMY_WHITE_TINT[1])
+                self.assertLess(tint[2], ENEMY_WHITE_TINT[2])
+
+    def test_applying_a_multiplier_updates_the_tint(self):
+        enemy = Enemy(0.0, 0.0, ENEMY_STATS[EnemyType.BASIC])
+
+        enemy.apply_stat_multiplier(4.0)
+
+        self.assertEqual(enemy.stat_multiplier, 4.0)
+        self.assertEqual(enemy.stat_tint_color(), ENEMY_STAT_TINT_COLORS[4])
+
+    def test_draw_applies_and_restores_the_tint(self):
+        class TintImage:
+            texture = "enemy-texture"
+
+            def __init__(self):
+                self.draws = []
+
+            def draw(self, x, y, width=None, height=None):
+                self.draws.append((width, height))
+
+        image = TintImage()
+        enemy = BasicEnemy(0.0, 0.0, image=image)
+        enemy.draw_rectangle = lambda *args: None
+        enemy.apply_stat_multiplier(6.0)
+
+        with patch(
+            "enemy.pico2d.SDL_SetTextureColorMod", return_value=0
+        ) as color_mod:
+            enemy.draw()
+
+        self.assertEqual(image.draws, [(ENEMY_DEFAULT_RADIUS * 2,) * 2])
+        self.assertEqual(
+            color_mod.call_args_list,
+            [
+                call("enemy-texture", *ENEMY_STAT_TINT_COLORS[6]),
+                call("enemy-texture", *ENEMY_WHITE_TINT),
+            ],
+        )
+
+    def test_normal_enemy_draw_does_not_change_the_texture_color(self):
+        class TexturelessImage:
+            def draw(self, x, y, width=None, height=None):
+                pass
+
+        enemy = BasicEnemy(0.0, 0.0, image=TexturelessImage())
+        enemy.draw_rectangle = lambda *args: None
+
+        with patch(
+            "enemy.pico2d.SDL_SetTextureColorMod", return_value=0
+        ) as color_mod:
+            enemy.draw()
+
+        color_mod.assert_not_called()
 
 
 class EnemyHitboxSizeTests(unittest.TestCase):
@@ -221,6 +294,27 @@ class AssassinStealthTests(unittest.TestCase):
         self.assassin.x = self.player.x
 
         self.assertEqual(self.assassin.opacity_alpha, 255)
+
+    def test_assassin_draw_applies_and_restores_the_stat_tint(self):
+        self.assassin.x = self.player.x
+        self.assassin.image = FakeAssassinImage()
+        self.assassin.draw_rectangle = lambda *args: None
+        self.assassin.apply_stat_multiplier(4.0)
+
+        with patch("enemy_types.pico2d.SDL_SetTextureBlendMode", return_value=0), patch(
+            "enemy_types.pico2d.SDL_SetTextureAlphaMod", return_value=0
+        ), patch(
+            "enemy_types.pico2d.SDL_SetTextureColorMod", return_value=0
+        ) as color_mod:
+            self.assassin.draw()
+
+        self.assertEqual(
+            color_mod.call_args_list,
+            [
+                call("assassin-texture", *ENEMY_STAT_TINT_COLORS[4]),
+                call("assassin-texture", *ENEMY_WHITE_TINT),
+            ],
+        )
 
     def test_opacity_is_maximal_when_health_bar_is_visible(self):
         self.assassin.x = self.player.x - AssassinEnemy.HEALTH_BAR_DISTANCE

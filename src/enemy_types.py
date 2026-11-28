@@ -268,9 +268,11 @@ class AssassinEnemy(Enemy):
             )
 
         x, y = self._screen_position or (self.x, self.y)
+        tinted_texture = self._apply_stat_tint()
         try:
             self.image.draw(x, y, self.radius * 2, self.radius * 2)
         finally:
+            self._restore_stat_tint(tinted_texture)
             if pico2d.SDL_SetTextureAlphaMod(texture, 255) != 0:
                 raise RuntimeError(
                     "Unable to restore assassin sprite opacity: {}".format(

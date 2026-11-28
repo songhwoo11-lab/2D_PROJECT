@@ -5,6 +5,8 @@ from enum import Enum
 import math
 from typing import Optional
 
+import pico2d
+
 import game_world
 from game_config import DISTANCE_EPSILON, KMH_TO_PIXELS_PER_SECOND
 from hp_trail import HpTrail
@@ -15,6 +17,14 @@ ENEMY_DEFAULT_RADIUS = 48.0
 # 적의 표시 크기/이동 충돌 반경은 ENEMY_DEFAULT_RADIUS를 그대로 사용한다.
 SMALL_ENEMY_HITBOX_RADIUS = 80.0 / 2
 ENEMY_HP_TRAIL_COLOR = (255, 170, 70)
+# 색조가 없는 기본 상태 및 그리기 후 복원 값
+ENEMY_WHITE_TINT = (255, 255, 255)
+# 적 능력치 배율이 2/4/6배에 도달할 때마다 단계적으로 붉게 물든다.
+ENEMY_STAT_TINT_COLORS = {
+    2: (255, 170, 170),
+    4: (255, 110, 110),
+    6: (255, 60, 60),
+}
 # 폭발로 인한 피해처럼 플레이어가 직접 가하지 않은 피해의 출처.
 # 이 출처로 쓰러진 적은 드롭 아이템을 남기지 않는다.
 DAMAGE_SOURCE_EXPLOSION = "explosion"
@@ -38,6 +48,15 @@ class EnemyStats:
     radius: float = ENEMY_DEFAULT_RADIUS
     attack_range: float = 0.0
     hitbox_radius: Optional[float] = None
+
+
+def enemy_stat_tint_color(multiplier):
+    """Return the sprite tint for an enemy stat multiplier."""
+    tint = ENEMY_WHITE_TINT
+    for threshold in sorted(ENEMY_STAT_TINT_COLORS):
+        if multiplier >= threshold:
+            tint = ENEMY_STAT_TINT_COLORS[threshold]
+    return tint
 
 
 ENEMY_STATS = {
@@ -115,6 +134,7 @@ class Enemy:
         self.player = player
         self.image = image
         self.draw_rectangle = draw_rectangle
+        self.stat_multiplier = 1.0
         self.velocity_x = 0.0
         self.velocity_y = 0.0
         self._screen_position = None
@@ -132,10 +152,37 @@ class Enemy:
     def apply_stat_multiplier(self, multiplier):
         if multiplier < 0:
             raise ValueError("stat multiplier must be non-negative")
+        self.stat_multiplier = multiplier
         self.max_hp *= multiplier
         self.hp = self.max_hp
         self.hp_trail.reset(self.hp, self.max_hp)
         self.attack_damage *= multiplier
+
+    def stat_tint_color(self):
+        """Return the sprite tint for the currently applied stat multiplier."""
+        return enemy_stat_tint_color(self.stat_multiplier)
+
+    def _apply_stat_tint(self):
+        """Tint the enemy sprite and return the texture to restore afterwards."""
+        tint = self.stat_tint_color()
+        if tint == ENEMY_WHITE_TINT:
+            return None
+        texture = getattr(self.image, "texture", None)
+        if texture is None:
+            return None
+        pico2d.SDL_SetTextureColorMod(texture, *tint)
+        return texture
+
+    def _restore_stat_tint(self, texture):
+        if texture is not None:
+            pico2d.SDL_SetTextureColorMod(texture, *ENEMY_WHITE_TINT)
+
+    def _draw_image(self, x, y):
+        texture = self._apply_stat_tint()
+        try:
+            self.image.draw(x, y, self.radius * 2, self.radius * 2)
+        finally:
+            self._restore_stat_tint(texture)
 
     def update_hp_trail(self, delta_time):
         self.hp_trail.update(self.hp, delta_time)
@@ -339,5 +386,5 @@ class Enemy:
         if self.draw_rectangle is None:
             raise RuntimeError("Enemy.draw requires a rectangle drawing function")
         x, y = self._screen_position or (self.x, self.y)
-        self.image.draw(x, y, self.radius * 2, self.radius * 2)
+        self._draw_image(x, y)
         self.draw_health_bar(x, y)

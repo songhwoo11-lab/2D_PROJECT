@@ -17,7 +17,12 @@ from audio import (
 )
 from battle_scene import BattleResult, BattleScene
 import battle_scene
-from enemy import Enemy, EnemyType
+from enemy import (
+    ENEMY_STAT_TINT_COLORS,
+    ENEMY_WHITE_TINT,
+    Enemy,
+    EnemyType,
+)
 from enemy_types import BasicEnemy, ExplosiveEnemy
 from game_config import (
     AIM_CURSOR_RADIUS,
@@ -247,11 +252,16 @@ class BattleSceneWaveTests(unittest.TestCase):
 
     def test_wave_enemies_use_the_difficulty_stat_multiplier(self):
         expected = {
-            DIFFICULTY_EASY: (40, 16),
-            DIFFICULTY_NORMAL: (80, 32),
-            DIFFICULTY_HARD: (120, 48),
+            DIFFICULTY_EASY: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
+            DIFFICULTY_NORMAL: (80, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
+            DIFFICULTY_HARD: (120, 48, 6, ENEMY_STAT_TINT_COLORS[6]),
         }
-        for difficulty, (max_hp, attack_damage) in expected.items():
+        for difficulty, (
+            max_hp,
+            attack_damage,
+            multiplier,
+            tint,
+        ) in expected.items():
             with self.subTest(difficulty=difficulty):
                 scene = make_scene(
                     total_waves=1, spawn_rate=1000, difficulty=difficulty
@@ -266,15 +276,22 @@ class BattleSceneWaveTests(unittest.TestCase):
 
                 self.assertEqual(enemy.max_hp, max_hp)
                 self.assertEqual(enemy.attack_damage, attack_damage)
+                self.assertEqual(enemy.stat_multiplier, multiplier)
+                self.assertEqual(enemy.stat_tint_color(), tint)
                 scene.close()
 
     def test_wave_enemies_use_the_early_wave_multiplier(self):
         expected = {
-            DIFFICULTY_EASY: (20, 8),
-            DIFFICULTY_NORMAL: (40, 16),
-            DIFFICULTY_HARD: (80, 32),
+            DIFFICULTY_EASY: (20, 8, 1, ENEMY_WHITE_TINT),
+            DIFFICULTY_NORMAL: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
+            DIFFICULTY_HARD: (80, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
         }
-        for difficulty, (max_hp, attack_damage) in expected.items():
+        for difficulty, (
+            max_hp,
+            attack_damage,
+            multiplier,
+            tint,
+        ) in expected.items():
             with self.subTest(difficulty=difficulty):
                 scene = make_scene(
                     total_waves=1, spawn_rate=1000, difficulty=difficulty
@@ -288,6 +305,8 @@ class BattleSceneWaveTests(unittest.TestCase):
 
                 self.assertEqual(enemy.max_hp, max_hp)
                 self.assertEqual(enemy.attack_damage, attack_damage)
+                self.assertEqual(enemy.stat_multiplier, multiplier)
+                self.assertEqual(enemy.stat_tint_color(), tint)
                 scene.close()
 
     def test_default_battle_difficulty_is_normal(self):
