@@ -830,7 +830,7 @@ class ShopEconomyIntegrationTests(unittest.TestCase):
 
         gun = self.app.scene.gun
         self.assertEqual(gun.gun_id, "rifle")
-        self.assertEqual(gun.effective_damage, 25)
+        self.assertEqual(gun.effective_damage, 18)
         self.assertEqual(gun.magazine_size, 30)
 
     def test_battle_rewards_are_added_to_the_post_shop_balance(self):

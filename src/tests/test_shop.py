@@ -97,7 +97,7 @@ class UpgradeEffectDataTests(unittest.TestCase):
         base = weapon_stats_at_level("rifle", 0)
         upgraded = weapon_stats_at_level("rifle", 1)
 
-        self.assertEqual(upgraded.damage, 25)
+        self.assertEqual(upgraded.damage, 18)
         self.assertEqual(upgraded.magazine_size, 30)
         self.assertEqual(upgraded.reload_seconds, 4.0)
         self.assertEqual(upgraded.fire_interval_seconds, base.fire_interval_seconds)

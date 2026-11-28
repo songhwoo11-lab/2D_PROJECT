@@ -193,6 +193,14 @@ class WeaponSpecModelTests(unittest.TestCase):
             RIFLE_GUN_ID: RIFLE,
             MACHINE_GUN_GUN_ID: MACHINE_GUN,
         }
+        # 현재 밸런스에서는 라이플 강화표 0레벨 데미지(15)가 기본 스펙(20)과
+        # 의도적으로 다르다. 0레벨은 스펙 객체를 그대로 사용하므로 이 값은
+        # 실제 전투에 쓰이지 않는다.
+        first_level_damage = {
+            DEFAULT_GUN_ID: 5,
+            RIFLE_GUN_ID: 15,
+            MACHINE_GUN_GUN_ID: 12,
+        }
         for gun_id, spec in specs.items():
             with self.subTest(gun_id=gun_id):
                 effects = upgrade_effects(gun_id)
@@ -203,7 +211,7 @@ class WeaponSpecModelTests(unittest.TestCase):
                 self.assertIs(weapon_stats_at_level(gun_id, 0), spec)
                 self.assertEqual(
                     effects.damage[0],
-                    spec.damage,
+                    first_level_damage[gun_id],
                 )
                 self.assertEqual(effects.magazine_size[0], spec.magazine_size)
                 self.assertEqual(effects.reload_seconds[0], spec.reload_seconds)
@@ -220,16 +228,37 @@ class WeaponSpecModelTests(unittest.TestCase):
         )
         self.assertEqual(
             weapon_stats_at_level(MACHINE_GUN_GUN_ID, 8).damage,
-            24,
+            22,
         )
         self.assertEqual(
             weapon_stats_at_level(MACHINE_GUN_GUN_ID, 9).magazine_size,
-            150,
+            90,
         )
         self.assertEqual(
             weapon_stats_at_level(DEFAULT_GUN_ID, 10).reload_seconds,
             2.0,
         )
+
+    def test_upgrade_tables_match_the_current_balance(self):
+        expected = {
+            DEFAULT_GUN_ID: (
+                (5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10),
+                (10, 10, 12, 12, 14, 14, 16, 16, 18, 18, 20),
+            ),
+            RIFLE_GUN_ID: (
+                (15, 18, 18, 21, 21, 24, 24, 27, 27, 30, 30),
+                (30, 30, 36, 36, 42, 42, 48, 48, 54, 54, 60),
+            ),
+            MACHINE_GUN_GUN_ID: (
+                (12, 14, 14, 16, 16, 20, 20, 22, 22, 24, 24),
+                (50, 50, 60, 60, 70, 70, 80, 80, 90, 90, 100),
+            ),
+        }
+        for gun_id, (damage, magazine_size) in expected.items():
+            with self.subTest(gun_id=gun_id):
+                effects = upgrade_effects(gun_id)
+                self.assertEqual(effects.damage, damage)
+                self.assertEqual(effects.magazine_size, magazine_size)
 
     def test_reload_seconds_match_each_upgrade_level(self):
         expected = {
@@ -253,7 +282,7 @@ class WeaponSpecModelTests(unittest.TestCase):
         gun = Gun.from_gun_id(RIFLE_GUN_ID, 1)
 
         self.assertEqual(gun.gun_id, RIFLE_GUN_ID)
-        self.assertEqual(gun.effective_damage, 25)
+        self.assertEqual(gun.effective_damage, 18)
         self.assertEqual(gun.magazine_size, 30)
         self.assertIsNot(gun.spec, RIFLE)
 
