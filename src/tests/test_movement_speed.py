@@ -45,8 +45,8 @@ class SpeedConversionTests(unittest.TestCase):
     def test_bullet_speed_is_one_hundred_kmh(self):
         self.assertAlmostEqual(to_kmh(BULLET_SPEED), 100.0)
 
-    def test_arrow_speed_is_seventy_five_kmh(self):
-        self.assertAlmostEqual(to_kmh(ARROW_SPEED), 75.0)
+    def test_arrow_speed_is_fifty_kmh(self):
+        self.assertAlmostEqual(to_kmh(ARROW_SPEED), 50.0)
 
     def test_enemy_speeds_match_the_requested_kmh_values(self):
         for enemy_type, expected_kmh in ENEMY_SPEED_KMH.items():

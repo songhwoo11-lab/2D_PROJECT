@@ -279,9 +279,9 @@ class BattleSceneWaveTests(unittest.TestCase):
 
     def test_wave_enemies_use_the_difficulty_stat_multiplier(self):
         expected = {
-            DIFFICULTY_EASY: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
-            DIFFICULTY_NORMAL: (80, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
-            DIFFICULTY_HARD: (120, 48, 6, ENEMY_STAT_TINT_COLORS[6]),
+            DIFFICULTY_EASY: (20, 8, 1, ENEMY_WHITE_TINT),
+            DIFFICULTY_NORMAL: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
+            DIFFICULTY_HARD: (80, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
         }
         for difficulty, (
             max_hp,
@@ -309,9 +309,9 @@ class BattleSceneWaveTests(unittest.TestCase):
 
     def test_wave_enemies_use_the_early_wave_multiplier(self):
         expected = {
-            DIFFICULTY_EASY: (20, 8, 1, ENEMY_WHITE_TINT),
-            DIFFICULTY_NORMAL: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
-            DIFFICULTY_HARD: (80, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
+            DIFFICULTY_EASY: (10, 4, 0.5, ENEMY_WHITE_TINT),
+            DIFFICULTY_NORMAL: (20, 8, 1, ENEMY_WHITE_TINT),
+            DIFFICULTY_HARD: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
         }
         for difficulty, (
             max_hp,
@@ -1546,12 +1546,12 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
 
     def test_revival_stats_follow_current_wave_and_difficulty(self):
         cases = (
-            (DIFFICULTY_EASY, 1, 1),
-            (DIFFICULTY_EASY, 10, 2),
-            (DIFFICULTY_NORMAL, 1, 2),
-            (DIFFICULTY_NORMAL, 10, 4),
-            (DIFFICULTY_HARD, 1, 4),
-            (DIFFICULTY_HARD, 10, 6),
+            (DIFFICULTY_EASY, 1, 0.5),
+            (DIFFICULTY_EASY, 10, 1),
+            (DIFFICULTY_NORMAL, 1, 1),
+            (DIFFICULTY_NORMAL, 10, 2),
+            (DIFFICULTY_HARD, 1, 2),
+            (DIFFICULTY_HARD, 10, 4),
         )
         for difficulty, wave, multiplier in cases:
             with self.subTest(difficulty=difficulty, wave=wave):

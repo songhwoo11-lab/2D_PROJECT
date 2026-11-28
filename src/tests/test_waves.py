@@ -85,39 +85,39 @@ class SpawnOrderTests(unittest.TestCase):
 
 
 class WaveStatMultiplierTests(unittest.TestCase):
-    def test_easy_uses_one_and_two_multipliers(self):
+    def test_easy_uses_half_and_one_multipliers(self):
         for wave in range(1, 10):
             with self.subTest(wave=wave):
                 self.assertEqual(
-                    wave_stat_multiplier(wave, DIFFICULTY_EASY), 1
+                    wave_stat_multiplier(wave, DIFFICULTY_EASY), 0.5
                 )
         self.assertEqual(
-            wave_stat_multiplier(TOTAL_WAVES, DIFFICULTY_EASY), 2
+            wave_stat_multiplier(TOTAL_WAVES, DIFFICULTY_EASY), 1
         )
 
-    def test_normal_uses_two_and_four_multipliers(self):
+    def test_normal_uses_one_and_two_multipliers(self):
         for wave in range(1, 10):
             with self.subTest(wave=wave):
                 self.assertEqual(
-                    wave_stat_multiplier(wave, DIFFICULTY_NORMAL), 2
+                    wave_stat_multiplier(wave, DIFFICULTY_NORMAL), 1
                 )
         self.assertEqual(
-            wave_stat_multiplier(TOTAL_WAVES, DIFFICULTY_NORMAL), 4
+            wave_stat_multiplier(TOTAL_WAVES, DIFFICULTY_NORMAL), 2
         )
 
-    def test_hard_uses_four_and_six_multipliers(self):
+    def test_hard_uses_two_and_four_multipliers(self):
         for wave in range(1, 10):
             with self.subTest(wave=wave):
                 self.assertEqual(
-                    wave_stat_multiplier(wave, DIFFICULTY_HARD), 4
+                    wave_stat_multiplier(wave, DIFFICULTY_HARD), 2
                 )
         self.assertEqual(
-            wave_stat_multiplier(TOTAL_WAVES, DIFFICULTY_HARD), 6
+            wave_stat_multiplier(TOTAL_WAVES, DIFFICULTY_HARD), 4
         )
 
     def test_default_difficulty_is_normal(self):
-        self.assertEqual(wave_stat_multiplier(1), 2)
-        self.assertEqual(wave_stat_multiplier(TOTAL_WAVES), 4)
+        self.assertEqual(wave_stat_multiplier(1), 1)
+        self.assertEqual(wave_stat_multiplier(TOTAL_WAVES), 2)
 
     def test_unknown_difficulty_is_rejected(self):
         with self.assertRaises(ValueError):
