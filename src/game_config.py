@@ -96,6 +96,19 @@ DIFFICULTY_WAVE_STAT_MULTIPLIERS = {
     DIFFICULTY_NORMAL: (2, 4),
     DIFFICULTY_HARD: (4, 6),
 }
+# 난이도별 플레이어 최대 HP.
+DIFFICULTY_PLAYER_MAX_HP = {
+    DIFFICULTY_EASY: 100,
+    DIFFICULTY_NORMAL: 200,
+    DIFFICULTY_HARD: 300,
+}
+
+
+def player_max_hp(difficulty):
+    """Return the player's maximum HP for one difficulty."""
+    return DIFFICULTY_PLAYER_MAX_HP[normalize_difficulty(difficulty)]
+
+
 SPAWN_WARNING_SECONDS = 0.5
 
 # Rewards and drops

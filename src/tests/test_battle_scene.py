@@ -30,6 +30,7 @@ from game_config import (
     SCREEN_WIDTH,
     WORLD_HEIGHT,
     WORLD_WIDTH,
+    player_max_hp,
 )
 import game_world
 import hud
@@ -291,6 +292,42 @@ class BattleSceneWaveTests(unittest.TestCase):
 
     def test_default_battle_difficulty_is_normal(self):
         self.assertEqual(self.scene.difficulty, DIFFICULTY_NORMAL)
+
+    def test_player_hp_follows_the_selected_difficulty(self):
+        expected = {
+            DIFFICULTY_EASY: 100,
+            DIFFICULTY_NORMAL: 200,
+            DIFFICULTY_HARD: 300,
+        }
+        for difficulty, max_hp in expected.items():
+            with self.subTest(difficulty=difficulty):
+                scene = make_scene(
+                    total_waves=1, spawn_rate=1000, difficulty=difficulty
+                )
+
+                self.assertEqual(player_max_hp(difficulty), max_hp)
+                self.assertEqual(scene.player.max_hp, max_hp)
+                self.assertEqual(scene.player.hp, max_hp)
+                self.assertEqual(scene.player.hp_trail.max_hp, max_hp)
+                scene.close()
+
+    def test_default_battle_player_has_normal_hp(self):
+        self.assertEqual(self.scene.player.max_hp, 200)
+        self.assertEqual(self.scene.player.hp, 200)
+
+    def test_reset_map_reapplies_the_difficulty_hp(self):
+        scene = make_scene(
+            total_waves=1, spawn_rate=1000, difficulty=DIFFICULTY_HARD
+        )
+        scene.player.hp = 1
+
+        scene.reset_map()
+
+        self.assertEqual(scene.player.max_hp, 300)
+        self.assertEqual(scene.player.hp, 300)
+        self.assertEqual(scene.player.hp_trail.max_hp, 300)
+        self.assertEqual(scene.player.hp_trail.value, 300)
+        scene.close()
 
     def test_remaining_enemy_count_includes_queued_warnings_and_alive(self):
         total = self.scene.wave_director.total_to_spawn
@@ -1522,7 +1559,7 @@ class BattleSceneHealthDropTests(unittest.TestCase):
         self.assertEqual(self.scene.health_pickups, [])
 
     def test_health_pickup_respects_the_max_hp(self):
-        self.scene.player.hp = 95
+        self.scene.player.hp = self.scene.player.max_hp - 5
         self.scene.health_pickups.append(
             HealthPickup(self.scene.player.x, self.scene.player.y)
         )
@@ -1704,12 +1741,13 @@ class BattleSceneHpTrailTests(unittest.TestCase):
         game_world.clear()
 
     def test_player_hp_trail_lingers_after_damage(self):
+        max_hp = self.scene.player.max_hp
         self.scene.player.take_damage(20)
 
         self.scene.update(0.1)
 
-        self.assertEqual(self.scene.player.hp, 80)
-        self.assertEqual(self.scene.player.hp_trail.value, 100)
+        self.assertEqual(self.scene.player.hp, max_hp - 20)
+        self.assertEqual(self.scene.player.hp_trail.value, max_hp)
 
     def test_enemy_hp_trail_lingers_after_damage(self):
         enemy = self.scene.spawn_enemy(

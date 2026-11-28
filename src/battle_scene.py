@@ -44,6 +44,7 @@ from game_config import (
     PICKUP_DRAW_SIZE,
     PLAYER_RADIUS,
     SCREEN_HEIGHT,
+    player_max_hp,
     SCREEN_WIDTH,
     WORLD_HEIGHT,
     WORLD_WIDTH,
@@ -248,6 +249,7 @@ class BattleScene:
             if difficulty is not None
             else DEFAULT_DIFFICULTY
         )
+        self._apply_player_max_hp()
         self.wave_director = self._create_wave_director()
         self.spawn_warnings = []
         self.wave_banner_text = ""
@@ -285,6 +287,12 @@ class BattleScene:
 
     def close(self):
         game_world.clear()
+
+    def _apply_player_max_hp(self):
+        """Set the player's HP to the value defined for this difficulty."""
+        self.player.max_hp = player_max_hp(self.difficulty)
+        self.player.hp = self.player.max_hp
+        self.player.reset_hp_trail()
 
     def _create_wave_director(self):
         options = {"random_source": self.random_source}
@@ -800,8 +808,7 @@ class BattleScene:
         self.portal_transition_scale = 1.0
         self.player.reset_render_transform()
         self.player.x, self.player.y = self.initial_player_position
-        self.player.hp = self.player.max_hp
-        self.player.reset_hp_trail()
+        self._apply_player_max_hp()
         self.player.aim_angle = 0.0
         self.player.set_movement(0, 0)
         self.gun.reset()
