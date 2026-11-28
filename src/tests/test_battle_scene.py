@@ -1534,10 +1534,14 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
                 multiplier = wave_stat_multiplier(
                     scene.wave_director.current_wave, scene.difficulty
                 )
-                expected_hp = ENEMY_STATS[enemy_type].max_hp * multiplier * 0.5
+                scaled_max_hp = ENEMY_STATS[enemy_type].max_hp * multiplier
                 self.assertEqual(revived[0].stat_multiplier, multiplier)
-                self.assertEqual(revived[0].max_hp, expected_hp)
-                self.assertEqual(revived[0].hp, expected_hp)
+                self.assertEqual(revived[0].max_hp, scaled_max_hp)
+                self.assertEqual(
+                    revived[0].hp,
+                    scaled_max_hp * BASIC_ENEMY_REVIVE_HEALTH_RATIO,
+                )
+                self.assertAlmostEqual(revived[0].hp / revived[0].max_hp, 0.5)
                 scene.close()
 
     def test_revival_stats_follow_current_wave_and_difficulty(self):
@@ -1564,14 +1568,12 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
                 self.assertEqual(len(revived), 1)
                 archer = revived[0]
                 base = ENEMY_STATS[EnemyType.ARCHER]
-                expected_hp = (
-                    base.max_hp
-                    * multiplier
-                    * BASIC_ENEMY_REVIVE_HEALTH_RATIO
-                )
+                scaled_max_hp = base.max_hp * multiplier
+                expected_hp = scaled_max_hp * BASIC_ENEMY_REVIVE_HEALTH_RATIO
                 self.assertEqual(archer.stat_multiplier, multiplier)
-                self.assertEqual(archer.max_hp, expected_hp)
+                self.assertEqual(archer.max_hp, scaled_max_hp)
                 self.assertEqual(archer.hp, expected_hp)
+                self.assertAlmostEqual(archer.hp / archer.max_hp, 0.5)
                 self.assertEqual(
                     archer.attack_damage, base.attack_damage * multiplier
                 )
@@ -1580,6 +1582,26 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
                     enemy_stat_tint_color(multiplier),
                 )
                 scene.close()
+
+    def test_revived_enemy_health_bar_shows_fifty_percent(self):
+        scene, _ = self._make_scene()
+        enemy = self._spawn_basic(scene)
+        enemy.take_damage(enemy.hp)
+        scene.update(1.0)
+
+        revived = self._all_enemies()[0]
+        rectangles = []
+        revived.draw_rectangle = lambda *args: rectangles.append(args)
+        revived.set_screen_position(100.0, 200.0)
+        revived.draw()
+
+        trailing, current = rectangles[:2]
+        bar_left = 100.0 - revived.radius
+        bar_width = revived.radius * 2
+        self.assertAlmostEqual(trailing[2], bar_left + bar_width * 0.5)
+        self.assertAlmostEqual(current[2], bar_left + bar_width * 0.5)
+        self.assertAlmostEqual(revived.hp / revived.max_hp, 0.5)
+        scene.close()
 
     def test_wave_clear_waits_for_the_revival_to_finish(self):
         scene, _ = self._make_scene()

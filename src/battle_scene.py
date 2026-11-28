@@ -340,11 +340,10 @@ class BattleScene:
         """Replace a fallen basic enemy with its 50% HP successor."""
         x, y = fallen_enemy.x, fallen_enemy.y
         game_world.remove_object(fallen_enemy)
-        # 부활 시점의 웨이브/난이도 배율을 먼저 적용한 뒤 체력만 절반으로 줄인다.
+        # 부활 시점의 웨이브/난이도 배율을 적용한다. 최대 체력은 유지하고
+        # 현재 체력만 절반으로 설정해 HP 게이지가 50%로 표시되도록 한다.
         revived_enemy = self._spawn_wave_enemy(enemy_type, x, y)
-        max_hp = revived_enemy.max_hp * BASIC_ENEMY_REVIVE_HEALTH_RATIO
-        revived_enemy.max_hp = max_hp
-        revived_enemy.hp = max_hp
+        revived_enemy.hp = revived_enemy.max_hp * BASIC_ENEMY_REVIVE_HEALTH_RATIO
         revived_enemy.hp_trail.reset(revived_enemy.hp, revived_enemy.max_hp)
         return revived_enemy
 
