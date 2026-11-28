@@ -1,6 +1,11 @@
 import unittest
 from unittest.mock import MagicMock
 
+from game_config import (
+    PLAYER_BLINK_INTERVAL_SECONDS,
+    PLAYER_HIT_FLASH_SECONDS,
+    PLAYER_INVULNERABILITY_SECONDS,
+)
 from player import Player
 
 
@@ -139,6 +144,107 @@ class PlayerDrawTests(unittest.TestCase):
         image.rotate_draw.assert_not_called()
         image.opacify.assert_not_called()
         image.draw.assert_called_once_with(10, 20, 30, 30)
+
+
+class PlayerInvulnerabilityTests(unittest.TestCase):
+    def test_take_damage_starts_invulnerability(self):
+        player = Player(0, 0)
+
+        defeated = player.take_damage(30)
+
+        self.assertFalse(defeated)
+        self.assertEqual(player.hp, 70)
+        self.assertTrue(player.is_invulnerable)
+        self.assertTrue(player.is_flashing_white)
+        self.assertTrue(player.is_visible)
+
+    def test_damage_during_invulnerability_is_ignored(self):
+        player = Player(0, 0)
+        player.take_damage(30)
+
+        defeated = player.take_damage(30)
+
+        self.assertFalse(defeated)
+        self.assertEqual(player.hp, 70)
+
+    def test_invulnerability_expires_after_zero_point_three_seconds(self):
+        player = Player(0, 0)
+        player.take_damage(30)
+
+        player.update(PLAYER_INVULNERABILITY_SECONDS)
+
+        self.assertFalse(player.is_invulnerable)
+        self.assertFalse(player.is_flashing_white)
+        player.take_damage(20)
+        self.assertEqual(player.hp, 50)
+
+    def test_invulnerability_counts_down_and_ignored_hits_do_not_refresh_it(self):
+        player = Player(0, 0)
+        player.take_damage(10)
+        player.update(0.1)
+        self.assertAlmostEqual(player._invulnerability_remaining, 0.2)
+
+        player.take_damage(10)
+
+        self.assertAlmostEqual(player._invulnerability_remaining, 0.2)
+        self.assertEqual(player.hp, 90)
+
+        player.update(0.2)
+        player.take_damage(10)
+        self.assertAlmostEqual(
+            player._invulnerability_remaining, PLAYER_INVULNERABILITY_SECONDS
+        )
+        self.assertAlmostEqual(
+            player._hit_flash_remaining, PLAYER_HIT_FLASH_SECONDS
+        )
+        self.assertEqual(player.hp, 80)
+
+    def test_player_blinks_rapidly_during_invulnerability(self):
+        player = Player(0, 0)
+        player.take_damage(10)
+
+        self.assertTrue(player.is_visible)
+        player.update(PLAYER_BLINK_INTERVAL_SECONDS)
+        self.assertFalse(player.is_visible)
+        player.update(PLAYER_BLINK_INTERVAL_SECONDS)
+        self.assertTrue(player.is_visible)
+        player.update(PLAYER_BLINK_INTERVAL_SECONDS)
+        self.assertFalse(player.is_visible)
+
+    def test_draw_uses_the_player_shaped_flash_image_then_blinks(self):
+        image = MagicMock()
+        flash_image = MagicMock()
+        player = Player(
+            20, 20, image=image, flash_image=flash_image, radius=15
+        )
+        player.take_damage(10)
+
+        player.draw()
+        flash_image.draw.assert_called_once_with(20.0, 20.0, 30.0, 30.0)
+        image.draw.assert_not_called()
+
+        player.update(PLAYER_HIT_FLASH_SECONDS)
+        flash_image.draw.reset_mock()
+        image.draw.reset_mock()
+        player.draw()
+        flash_image.draw.assert_not_called()
+        image.draw.assert_not_called()
+
+        player.update(PLAYER_BLINK_INTERVAL_SECONDS)
+        flash_image.draw.reset_mock()
+        image.draw.reset_mock()
+        player.draw()
+        flash_image.draw.assert_not_called()
+        image.draw.assert_called_once_with(20.0, 20.0, 30.0, 30.0)
+
+    def test_flash_image_falls_back_to_the_player_image_when_missing(self):
+        image = MagicMock()
+        player = Player(20, 20, image=image, radius=15)
+        player.take_damage(10)
+
+        player.draw()
+
+        image.draw.assert_called_once_with(20.0, 20.0, 30.0, 30.0)
 
 
 if __name__ == "__main__":

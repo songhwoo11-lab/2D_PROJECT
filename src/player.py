@@ -3,6 +3,9 @@
 import math
 
 from game_config import (
+    PLAYER_BLINK_INTERVAL_SECONDS,
+    PLAYER_HIT_FLASH_SECONDS,
+    PLAYER_INVULNERABILITY_SECONDS,
     PLAYER_MAX_HP,
     PLAYER_RADIUS,
     PLAYER_SPEED,
@@ -18,6 +21,7 @@ class Player:
         x,
         y,
         image=None,
+        flash_image=None,
         max_hp=PLAYER_MAX_HP,
         speed=PLAYER_SPEED,
         radius=PLAYER_RADIUS,
@@ -27,6 +31,7 @@ class Player:
         self.x = float(x)
         self.y = float(y)
         self.image = image
+        self.flash_image = flash_image
         self.max_hp = int(max_hp)
         self.hp = self.max_hp
         self.hp_trail = HpTrail(self.hp, self.max_hp)
@@ -39,6 +44,8 @@ class Player:
         self.render_angle = None
         self.render_opacity = None
         self.render_scale = None
+        self._invulnerability_remaining = 0.0
+        self._hit_flash_remaining = 0.0
 
     @property
     def is_alive(self):
@@ -48,10 +55,32 @@ class Player:
     def is_defeated(self):
         return not self.is_alive
 
+    @property
+    def is_invulnerable(self):
+        return self._invulnerability_remaining > 0
+
+    @property
+    def is_flashing_white(self):
+        return self.is_invulnerable and self._hit_flash_remaining > 0
+
+    @property
+    def is_visible(self):
+        if not self.is_invulnerable or self.is_flashing_white:
+            return True
+        elapsed = PLAYER_INVULNERABILITY_SECONDS - self._invulnerability_remaining
+        # 0.3 - 0.25 같은 부동소수점 오차로 깜박임 단계가 밀리지 않게 보정한다.
+        blink_step = int(elapsed / PLAYER_BLINK_INTERVAL_SECONDS + 1e-9)
+        return blink_step % 2 == 0
+
     def take_damage(self, amount):
         if amount < 0:
             raise ValueError("damage must be non-negative")
+        if self.is_invulnerable or not self.is_alive:
+            return self.is_defeated
         self.hp = max(0, self.hp - amount)
+        if amount > 0:
+            self._invulnerability_remaining = PLAYER_INVULNERABILITY_SECONDS
+            self._hit_flash_remaining = PLAYER_HIT_FLASH_SECONDS
         return self.is_defeated
 
     def heal(self, amount):
@@ -96,6 +125,13 @@ class Player:
     def update(self, delta_time):
         if not math.isfinite(delta_time) or delta_time < 0:
             raise ValueError("delta_time must be a finite non-negative number")
+        if self.is_invulnerable:
+            self._invulnerability_remaining = max(
+                0.0, self._invulnerability_remaining - delta_time
+            )
+            self._hit_flash_remaining = max(
+                0.0, self._hit_flash_remaining - delta_time
+            )
         direction_length = math.hypot(self._move_x, self._move_y)
         if direction_length > 1:
             move_x = self._move_x / direction_length
@@ -125,21 +161,26 @@ class Player:
         size = self.radius * 2
         if scale is not None:
             size *= scale
-        if opacity is not None and opacity < 1.0:
-            self.image.opacify(opacity)
-            try:
-                self._draw_image(x, y, angle, size)
-            finally:
-                self.image.opacify(1.0)
-        else:
-            self._draw_image(x, y, angle, size)
-
-    def _draw_image(self, x, y, angle, size):
-        if angle is None:
-            self.image.draw(x, y, size, size)
+        if not self.is_visible:
             return
-        rotate_draw = getattr(self.image, "rotate_draw", None)
+        image = self.image
+        if self.is_flashing_white and self.flash_image is not None:
+            image = self.flash_image
+        if opacity is not None and opacity < 1.0:
+            image.opacify(opacity)
+            try:
+                self._draw_image(image, x, y, angle, size)
+            finally:
+                image.opacify(1.0)
+        else:
+            self._draw_image(image, x, y, angle, size)
+
+    def _draw_image(self, image, x, y, angle, size):
+        if angle is None:
+            image.draw(x, y, size, size)
+            return
+        rotate_draw = getattr(image, "rotate_draw", None)
         if rotate_draw is None:
-            self.image.draw(x, y, size, size)
+            image.draw(x, y, size, size)
             return
         rotate_draw(angle, x, y, size, size)
