@@ -128,8 +128,14 @@ class AssassinEnemy(Enemy):
     HEALTH_BAR_DISTANCE = 200.0
     HIT_FLASH_DURATION_SECONDS = 0.2
     ATTACK_LENGTH = 400.0
-    PREPARE_DURATION_SECONDS = 1.0
-    TRACK_DURATION_SECONDS = 0.5
+    PREPARE_DURATION_SECONDS = 0.8
+    # 방향이 확정된 뒤 실제 공격까지 0.3초가 남도록 추적 시간을 늘린다.
+    STRAIGHT_ATTACK_LOCK_DURATION_SECONDS = 0.3
+    TRACK_DURATION_SECONDS = (
+        PREPARE_DURATION_SECONDS - STRAIGHT_ATTACK_LOCK_DURATION_SECONDS
+    )
+    STRAIGHT_ATTACK_INTERVAL_MIN_SECONDS = 0.5
+    STRAIGHT_ATTACK_INTERVAL_MAX_SECONDS = 2.5
     STRIKE_VISIBLE_SECONDS = 0.2
     STRIKE_WIDTH = 5.0
 
@@ -197,6 +203,14 @@ class AssassinEnemy(Enemy):
         return self.health_bar_alpha > 0
 
     @property
+    def can_start_straight_attack(self):
+        # 피격 플래시로 노출된 것만으로는 직선 공격을 시작하지 않는다.
+        # 플레이어가 암살자를 희미하게라도 인식할 수 있는 범위에서부터 계산한다.
+        if self.player is None:
+            return False
+        return self.distance_to_player <= self.FADE_DISTANCE
+
+    @property
     def is_preparing_attack(self):
         return self._attack_prepare_remaining > 0
 
@@ -237,7 +251,7 @@ class AssassinEnemy(Enemy):
             self._attack_if_ready()
             return
 
-        if self.is_fully_visible and self._attack_cooldown_remaining <= 0:
+        if self.can_start_straight_attack and self._attack_cooldown_remaining <= 0:
             self.velocity_x = 0.0
             self.velocity_y = 0.0
             self._attack_prepare_remaining = self.PREPARE_DURATION_SECONDS
@@ -281,7 +295,10 @@ class AssassinEnemy(Enemy):
         self._strike_origin = (self.x, self.y)
         self._strike_direction = self._attack_direction
         self._strike_remaining = self.STRIKE_VISIBLE_SECONDS
-        self._attack_cooldown_remaining = self.attack_interval
+        self._attack_cooldown_remaining = random.uniform(
+            self.STRAIGHT_ATTACK_INTERVAL_MIN_SECONDS,
+            self.STRAIGHT_ATTACK_INTERVAL_MAX_SECONDS,
+        )
         end_x, end_y = self._strike_end()
         if self._player_on_strike_line(end_x, end_y):
             self.player.take_damage(self.attack_damage)

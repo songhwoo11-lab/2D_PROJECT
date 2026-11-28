@@ -491,22 +491,51 @@ class AssassinAttackTests(unittest.TestCase):
         self.assertEqual(self.assassin.STRIKE_WIDTH, 5.0)
         self.assertEqual(self.assassin.ATTACK_LENGTH, 400.0)
 
-    def test_attack_starts_only_when_fully_visible(self):
-        self.player.x = 400.0
+    def test_straight_attack_locks_the_direction_for_zero_point_three_seconds(self):
+        self.assertAlmostEqual(AssassinEnemy.TRACK_DURATION_SECONDS, 0.5)
+        self.assertAlmostEqual(
+            AssassinEnemy.PREPARE_DURATION_SECONDS
+            - AssassinEnemy.TRACK_DURATION_SECONDS,
+            0.3,
+        )
+
+    def test_attack_starts_only_inside_the_faint_detection_radius(self):
+        self.player.x = self.assassin.FADE_DISTANCE + 50.0
         self.assassin.update(0.1)
         self.assertFalse(self.assassin.is_preparing_attack)
 
-        self.player.x = 150.0
+        self.player.x = self.assassin.FADE_DISTANCE - 50.0
         self.assassin.update(0.1)
         self.assertTrue(self.assassin.is_preparing_attack)
 
-    def test_attack_can_start_when_hit_flash_reveals_the_health_bar(self):
-        self.player.x = 300.0
+    def test_attack_timer_starts_at_the_faint_detection_boundary(self):
+        visible_player = FakePlayer()
+        visible_player.x = AssassinEnemy.FADE_DISTANCE - 1.0
+        visible_assassin = AssassinEnemy(0.0, 0.0, player=visible_player)
+        visible_assassin.update(0.1)
+        self.assertTrue(visible_assassin.is_preparing_attack)
+
+        hidden_player = FakePlayer()
+        hidden_player.x = AssassinEnemy.FADE_DISTANCE + 1.0
+        hidden_assassin = AssassinEnemy(0.0, 0.0, player=hidden_player)
+        hidden_assassin.update(0.1)
+        self.assertFalse(hidden_assassin.is_preparing_attack)
+
+    def test_hit_flash_does_not_start_a_straight_attack(self):
+        self.player.x = self.assassin.FADE_DISTANCE + 100.0
         self.assassin.take_damage(1)
 
         self.assassin.update(0.05)
 
         self.assertTrue(self.assassin.health_bar_alpha > 0)
+        self.assertFalse(self.assassin.is_preparing_attack)
+
+    def test_hit_flash_inside_the_reveal_radius_can_still_start_an_attack(self):
+        self.player.x = self.assassin.FADE_DISTANCE - 50.0
+        self.assassin.take_damage(1)
+
+        self.assassin.update(0.05)
+
         self.assertTrue(self.assassin.is_preparing_attack)
 
     def test_assassin_does_not_move_during_preparation(self):
@@ -514,13 +543,15 @@ class AssassinAttackTests(unittest.TestCase):
         self.assassin.update(0.1)
         position = (self.assassin.x, self.assassin.y)
 
-        self.assassin.update(0.5)
-        self.assassin.update(0.3)
+        remaining_after_start = (
+            self.assassin.PREPARE_DURATION_SECONDS - 0.1
+        )
+        self.assassin.update(remaining_after_start - 0.01)
 
         self.assertEqual((self.assassin.x, self.assassin.y), position)
         self.assertTrue(self.assassin.is_preparing_attack)
 
-        self.assassin.update(0.2)
+        self.assassin.update(0.02)
         self.assertFalse(self.assassin.is_preparing_attack)
         self.assertAlmostEqual(self.assassin.x, 400.0)
         self.assertAlmostEqual(self.assassin.y, 0.0)
@@ -543,9 +574,9 @@ class AssassinAttackTests(unittest.TestCase):
         self.assertEqual(self.assassin.opacity_alpha, 255)
         self.assertEqual(self.assassin.health_bar_alpha, 255)
 
-    def test_direction_tracks_player_only_for_the_first_half_second(self):
+    def test_direction_tracks_player_until_the_attack_is_locked(self):
         self.player.x = 150.0
-        self.assassin.update(0.25)
+        self.assassin.update(0.1)
         self.assertEqual(self.assassin.attack_direction, (1.0, 0.0))
 
         self.player.x = 0.0
@@ -555,8 +586,15 @@ class AssassinAttackTests(unittest.TestCase):
 
         self.player.x = -150.0
         self.player.y = 0.0
-        self.assassin.update(0.1)
-        self.assertEqual(self.assassin.attack_direction, (0.0, 1.0))
+        self.assassin.update(0.25)
+        self.assertEqual(self.assassin.attack_direction, (-1.0, 0.0))
+
+        # 추적 시간을 넘긴 뒤에는 플레이어가 움직여도 방향이 바뀌지 않는다.
+        self.assassin.update(0.2)
+        self.player.x = 0.0
+        self.player.y = -150.0
+        self.assassin.update(0.2)
+        self.assertEqual(self.assassin.attack_direction, (-1.0, 0.0))
 
     def test_strike_hits_player_on_the_line_after_one_second(self):
         self.player.x = 150.0
@@ -594,11 +632,11 @@ class AssassinAttackTests(unittest.TestCase):
         self.player.x = 0.0
         self.player.y = 150.0
         self.assassin.update(0.1)
-        self.assassin.update(0.4)
-        self.assassin.update(0.1)
+        self.assassin.update(0.5)
+        self.assassin.update(0.2)
         self.player.x = -300.0
         self.player.y = 0.0
-        self.assassin.update(0.4)
+        self.assassin.update(0.2)
 
         self.assertEqual(self.player.damage_taken, [])
         self.assertAlmostEqual(self.assassin.x, 0.0)
@@ -627,16 +665,31 @@ class AssassinAttackTests(unittest.TestCase):
 
     def test_attack_cooldown_delays_the_next_preparation(self):
         self.player.x = 150.0
-        self.assassin.update(0.1)
-        self.assassin.update(1.0)
-        self.assertEqual(len(self.player.damage_taken), 1)
+        with patch("enemy_types.random.uniform", return_value=0.5):
+            self.assassin.update(0.1)
+            self.assassin.update(1.0)
+            self.assertEqual(len(self.player.damage_taken), 1)
 
-        self.assassin.update(0.1)
-        self.assertFalse(self.assassin.is_preparing_attack)
+            self.assassin.update(0.1)
+            self.assertFalse(self.assassin.is_preparing_attack)
 
-        self.assassin.update(0.5)
-        self.assassin.update(0.1)
-        self.assertTrue(self.assassin.is_preparing_attack)
+            self.assassin.update(0.5)
+            self.assassin.update(0.1)
+            self.assertTrue(self.assassin.is_preparing_attack)
+
+    def test_straight_attack_uses_a_random_cooldown(self):
+        self.player.x = 150.0
+        with patch(
+            "enemy_types.random.uniform", return_value=1.2
+        ) as random_uniform:
+            self.assassin.update(0.1)
+            self.assassin.update(1.0)
+
+        random_uniform.assert_called_once_with(
+            AssassinEnemy.STRAIGHT_ATTACK_INTERVAL_MIN_SECONDS,
+            AssassinEnemy.STRAIGHT_ATTACK_INTERVAL_MAX_SECONDS,
+        )
+        self.assertAlmostEqual(self.assassin._attack_cooldown_remaining, 1.2)
 
     def test_strike_line_is_drawn_five_pixels_wide_with_the_same_range(self):
         self.assassin.draw_rectangle = lambda *args: None
