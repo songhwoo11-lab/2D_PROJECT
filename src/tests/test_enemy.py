@@ -62,6 +62,20 @@ class FakeAssassinImage:
         pass
 
 
+class EnemyBaseStatTests(unittest.TestCase):
+    def test_enemy_max_hp_matches_the_requested_values(self):
+        expected_max_hp = {
+            EnemyType.BASIC: 30,
+            EnemyType.EXPLOSIVE: 50,
+            EnemyType.TANKER: 60,
+            EnemyType.ASSASSIN: 20,
+            EnemyType.ARCHER: 40,
+        }
+        for enemy_type, max_hp in expected_max_hp.items():
+            with self.subTest(enemy_type=enemy_type):
+                self.assertEqual(ENEMY_STATS[enemy_type].max_hp, max_hp)
+
+
 class EnemyStatScalingTests(unittest.TestCase):
     def _enemy(self):
         return Enemy(0.0, 0.0, ENEMY_STATS[EnemyType.BASIC])
@@ -261,21 +275,21 @@ class EnemyHpTrailTests(unittest.TestCase):
     def test_damage_keeps_the_trailing_hp_during_the_delay(self):
         enemy = self._enemy()
 
-        enemy.take_damage(10)
+        enemy.take_damage(enemy.max_hp / 2)
         enemy.update_hp_trail(0.1)
 
-        self.assertEqual(enemy.hp, 10)
-        self.assertEqual(enemy.hp_trail.value, 20)
+        self.assertEqual(enemy.hp, 15)
+        self.assertEqual(enemy.hp_trail.value, 30)
 
     def test_trailing_hp_drains_after_the_delay(self):
         enemy = self._enemy()
-        enemy.take_damage(10)
+        enemy.take_damage(enemy.max_hp / 2)
         enemy.update_hp_trail(enemy.hp_trail.delay)
 
         enemy.update_hp_trail(0.05)
 
-        self.assertLess(enemy.hp_trail.value, 20)
-        self.assertGreater(enemy.hp_trail.value, 10)
+        self.assertLess(enemy.hp_trail.value, 30)
+        self.assertGreater(enemy.hp_trail.value, 15)
 
     def test_stat_multiplier_resets_the_trailing_hp(self):
         enemy = self._enemy()
@@ -290,7 +304,7 @@ class EnemyHpTrailTests(unittest.TestCase):
         enemy = self._enemy()
         rectangles = []
         enemy.draw_rectangle = lambda *args: rectangles.append(args)
-        enemy.take_damage(10)
+        enemy.take_damage(enemy.max_hp / 2)
         enemy.update_hp_trail(0.0)
 
         enemy.draw_health_bar(0.0, 0.0)

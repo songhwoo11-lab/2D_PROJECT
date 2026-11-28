@@ -281,9 +281,9 @@ class BattleSceneWaveTests(unittest.TestCase):
 
     def test_wave_enemies_use_the_difficulty_stat_multiplier(self):
         expected = {
-            DIFFICULTY_EASY: (20, 8, 1, ENEMY_WHITE_TINT),
-            DIFFICULTY_NORMAL: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
-            DIFFICULTY_HARD: (80, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
+            DIFFICULTY_EASY: (30, 8, 1, ENEMY_WHITE_TINT),
+            DIFFICULTY_NORMAL: (60, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
+            DIFFICULTY_HARD: (120, 32, 4, ENEMY_STAT_TINT_COLORS[4]),
         }
         for difficulty, (
             max_hp,
@@ -311,9 +311,9 @@ class BattleSceneWaveTests(unittest.TestCase):
 
     def test_wave_enemies_use_the_early_wave_multiplier(self):
         expected = {
-            DIFFICULTY_EASY: (10, 4, 0.5, ENEMY_WHITE_TINT),
-            DIFFICULTY_NORMAL: (20, 8, 1, ENEMY_WHITE_TINT),
-            DIFFICULTY_HARD: (40, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
+            DIFFICULTY_EASY: (15, 4, 0.5, ENEMY_WHITE_TINT),
+            DIFFICULTY_NORMAL: (30, 8, 1, ENEMY_WHITE_TINT),
+            DIFFICULTY_HARD: (60, 16, 2, ENEMY_STAT_TINT_COLORS[2]),
         }
         for difficulty, (
             max_hp,
@@ -344,8 +344,8 @@ class BattleSceneWaveTests(unittest.TestCase):
     def test_player_hp_follows_the_selected_difficulty(self):
         expected = {
             DIFFICULTY_EASY: 100,
-            DIFFICULTY_NORMAL: 200,
-            DIFFICULTY_HARD: 300,
+            DIFFICULTY_NORMAL: 150,
+            DIFFICULTY_HARD: 200,
         }
         for difficulty, max_hp in expected.items():
             with self.subTest(difficulty=difficulty):
@@ -360,8 +360,8 @@ class BattleSceneWaveTests(unittest.TestCase):
                 scene.close()
 
     def test_default_battle_player_has_normal_hp(self):
-        self.assertEqual(self.scene.player.max_hp, 200)
-        self.assertEqual(self.scene.player.hp, 200)
+        self.assertEqual(self.scene.player.max_hp, 150)
+        self.assertEqual(self.scene.player.hp, 150)
 
     def test_reset_map_reapplies_the_difficulty_hp(self):
         scene = make_scene(
@@ -371,10 +371,10 @@ class BattleSceneWaveTests(unittest.TestCase):
 
         scene.reset_map()
 
-        self.assertEqual(scene.player.max_hp, 300)
-        self.assertEqual(scene.player.hp, 300)
-        self.assertEqual(scene.player.hp_trail.max_hp, 300)
-        self.assertEqual(scene.player.hp_trail.value, 300)
+        self.assertEqual(scene.player.max_hp, 200)
+        self.assertEqual(scene.player.hp, 200)
+        self.assertEqual(scene.player.hp_trail.max_hp, 200)
+        self.assertEqual(scene.player.hp_trail.value, 200)
         scene.close()
 
     def test_remaining_enemy_count_includes_queued_warnings_and_alive(self):
@@ -2042,7 +2042,7 @@ class BattleSceneHpTrailTests(unittest.TestCase):
             WORLD_WIDTH / 2,
             WORLD_HEIGHT / 2,
         )
-        enemy.take_damage(5)
+        enemy.take_damage(15)
 
         self.scene.update(0.1)
 

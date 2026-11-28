@@ -62,7 +62,7 @@ def enemy_stat_tint_color(multiplier):
 ENEMY_STATS = {
     EnemyType.BASIC: EnemyStats(
         "basic",
-        20,
+        30,
         8,
         0.8,
         10 * KMH_TO_PIXELS_PER_SECOND,  # 10 km/h
@@ -71,7 +71,7 @@ ENEMY_STATS = {
     ),
     EnemyType.EXPLOSIVE: EnemyStats(
         "explosive",
-        80,
+        50,
         15,
         1.5,
         12 * KMH_TO_PIXELS_PER_SECOND,  # 12 km/h
@@ -81,15 +81,15 @@ ENEMY_STATS = {
     ),
     EnemyType.TANKER: EnemyStats(
         "tanker",
-        120,
+        60,
         5,
         2.0,
-        5 * KMH_TO_PIXELS_PER_SECOND,  # 5 km/h
+        8 * KMH_TO_PIXELS_PER_SECOND,  # 8 km/h
         ENEMY_DEFAULT_RADIUS * 2,
     ),
     EnemyType.ASSASSIN: EnemyStats(
         "assassin",
-        10,
+        20,
         10,
         0.5,
         15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
@@ -97,10 +97,10 @@ ENEMY_STATS = {
     ),
     EnemyType.ARCHER: EnemyStats(
         "archer",
-        50,
+        40,
         10,
         1.2,
-        8 * KMH_TO_PIXELS_PER_SECOND,  # 8 km/h
+        12 * KMH_TO_PIXELS_PER_SECOND,  # 12 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=600,
     ),
