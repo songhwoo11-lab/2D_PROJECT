@@ -118,6 +118,23 @@ SPAWN_WARNING_SECONDS = 0.5
 # Rewards and drops
 COIN_REWARD_MIN = 1
 COIN_REWARD_MAX = 5
+# 훈련장에서 처치한 표적 수에 따른 코인 보상. 높은 등급만 한 번 지급한다.
+TRAINING_COIN_REWARD_TIERS = (
+    (50, 100),
+    (60, 1000),
+    (70, 5000),
+)
+
+
+def training_coin_reward(targets_destroyed):
+    """Return the highest coin reward earned by the destroyed target count."""
+    reward = 0
+    for threshold, coins in TRAINING_COIN_REWARD_TIERS:
+        if targets_destroyed >= threshold:
+            reward = coins
+    return reward
+
+
 MAGAZINE_PICKUP_AMMO = 10
 # 냉각 아이템 드롭 확률
 COOLING_DROP_CHANCE = 0.2

@@ -18,6 +18,7 @@ from game_config import (
     AIM_CURSOR_THICKNESS,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
+    training_coin_reward,
 )
 from hud import draw_centered_text, draw_text_at_center
 from player import Player
@@ -30,6 +31,9 @@ TRAINING_CURSOR_COLOR = (20, 20, 20)
 TRAINING_CURSOR_ALPHA = AIM_CURSOR_ALPHA
 TRAINING_NOTICE_Y = SCREEN_HEIGHT - 300
 TRAINING_HINT_Y = 120
+TRAINING_REWARD_TEXT_FORMAT = "REWARD +{} COINS"
+TRAINING_REWARD_TEXT_Y = SCREEN_HEIGHT / 2 - 80
+TRAINING_REWARD_TEXT_COLOR = (255, 220, 80)
 
 PAUSE_MENU_ITEMS = ("RESUME", "SETTINGS", "QUIT TO LOBBY")
 
@@ -164,6 +168,8 @@ class TrainingScene:
         self.last_shot_result = None
         self.shot_result_timer = 0.0
         self._training_record_saved = False
+        self._reward_granted = False
+        self._reward_coins = 0
         self.phase = "countdown"
         self.countdown_remaining = 3.0
         self.time_remaining = 60.0
@@ -274,13 +280,30 @@ class TrainingScene:
             self._store_training_record()
 
     def _store_training_record(self):
-        """Record the targets destroyed during the time limit."""
+        """Record the targets destroyed and pay the earned training reward."""
         if self._training_record_saved or self.state is None:
             return
         self.state.add_training_record(
             TrainingRecord(targets_destroyed=self._hits)
         )
         self._training_record_saved = True
+        self._grant_training_reward()
+
+    def _grant_training_reward(self):
+        """Pay the highest earned training reward exactly once."""
+        if self._reward_granted or self.state is None:
+            return
+        reward = training_coin_reward(self._hits)
+        self._reward_granted = True
+        if reward <= 0:
+            return
+        self.state.coins += reward
+        self._reward_coins = reward
+
+    def _mark_early_exit(self):
+        """Prevent records and rewards when the training ground is abandoned."""
+        self._training_record_saved = True
+        self._reward_granted = True
 
     def draw(self, draw_rectangle):
         if self.background is not None:
@@ -358,6 +381,12 @@ class TrainingScene:
                 SCREEN_HEIGHT / 2 - 40,
                 "HITS {}".format(self._hits),
                 (255, 255, 255),
+            )
+            draw_centered_text(
+                self.hud_font,
+                TRAINING_REWARD_TEXT_Y,
+                TRAINING_REWARD_TEXT_FORMAT.format(self.reward_coins),
+                TRAINING_REWARD_TEXT_COLOR,
             )
         else:
             draw_centered_text(
@@ -517,6 +546,7 @@ class TrainingScene:
             self.gun.start_reload()
         elif key == "q":
             self._stop_training_music()
+            self._mark_early_exit()
             self.pending_action = "return_to_lobby"
 
     def _select_pause_menu_item(self):
@@ -529,7 +559,7 @@ class TrainingScene:
             return
         self.paused = False
         self._stop_training_music()
-        self._training_record_saved = True
+        self._mark_early_exit()
         self.pending_action = "return_to_lobby"
 
     def key_up(self, key):
@@ -593,6 +623,10 @@ class TrainingScene:
     @property
     def hit_count(self):
         return self._hits
+
+    @property
+    def reward_coins(self):
+        return self._reward_coins
 
     @property
     def shots(self):

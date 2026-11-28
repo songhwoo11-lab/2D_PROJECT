@@ -6,7 +6,7 @@ from audio import (
     TRAINING_END_SOUND_FILE,
     TRAINING_MUSIC_FILE,
 )
-from game_config import SCREEN_HEIGHT, SCREEN_WIDTH
+from game_config import SCREEN_HEIGHT, SCREEN_WIDTH, training_coin_reward
 from game_state import GameState
 from training_scene import (
     EXIT_BUTTON_COLOR,
@@ -14,6 +14,9 @@ from training_scene import (
     EXIT_BUTTON_TEXT_COLOR,
     TRAINING_CURSOR_ALPHA,
     TRAINING_CURSOR_COLOR,
+    TRAINING_REWARD_TEXT_COLOR,
+    TRAINING_REWARD_TEXT_FORMAT,
+    TRAINING_REWARD_TEXT_Y,
     TrainingScene,
     exit_button_rect,
 )
@@ -361,6 +364,137 @@ class TrainingSceneTests(unittest.TestCase):
 
         self.assertEqual(scene.pending_action, "return_to_lobby")
         self.assertEqual(state.training_records, [])
+
+
+class TrainingSceneRewardTests(unittest.TestCase):
+    def finish_with_hits(self, hits, coins=0):
+        state = GameState(coins=coins)
+        scene = TrainingScene(state=state)
+        scene.phase = "playing"
+        scene.time_remaining = 0.0
+        scene._hits = hits
+        scene.update(0.0)
+        return scene, state
+
+    def test_reward_helper_uses_the_highest_met_tier(self):
+        cases = (
+            (0, 0),
+            (49, 0),
+            (50, 100),
+            (59, 100),
+            (60, 1000),
+            (69, 1000),
+            (70, 5000),
+            (100, 5000),
+        )
+
+        for hits, expected in cases:
+            with self.subTest(hits=hits):
+                self.assertEqual(training_coin_reward(hits), expected)
+
+    def test_finishing_pays_the_boundary_rewards_once(self):
+        cases = (
+            (49, 0),
+            (50, 100),
+            (59, 100),
+            (60, 1000),
+            (69, 1000),
+            (70, 5000),
+        )
+
+        for hits, expected in cases:
+            with self.subTest(hits=hits):
+                scene, state = self.finish_with_hits(hits, coins=250)
+
+                self.assertEqual(state.coins, 250 + expected)
+                self.assertEqual(scene.reward_coins, expected)
+                self.assertEqual(len(state.training_records), 1)
+                self.assertEqual(
+                    state.training_records[0].targets_destroyed, hits
+                )
+                scene.close()
+
+    def test_finish_panel_draws_the_reward_below_the_hit_count(self):
+        scene, _state = self.finish_with_hits(70, coins=250)
+        scene.hud_font = object()
+
+        with patch("training_scene.draw_centered_text") as draw_text, patch(
+            "training_scene.draw_text_at_center"
+        ), patch("training_scene.pico2d.draw_rectangle"):
+            scene.draw(lambda *args: None)
+
+        labels = {
+            call.args[2]: call.args for call in draw_text.call_args_list
+        }
+        hits_call = labels["HITS 70"]
+        reward_call = labels[TRAINING_REWARD_TEXT_FORMAT.format(5000)]
+
+        self.assertEqual(reward_call[1], TRAINING_REWARD_TEXT_Y)
+        self.assertLess(reward_call[1], hits_call[1])
+        self.assertEqual(reward_call[3], TRAINING_REWARD_TEXT_COLOR)
+
+    def test_finish_panel_shows_zero_reward_below_the_tier(self):
+        scene, _state = self.finish_with_hits(49)
+        scene.hud_font = object()
+
+        with patch("training_scene.draw_centered_text") as draw_text, patch(
+            "training_scene.draw_text_at_center"
+        ), patch("training_scene.pico2d.draw_rectangle"):
+            scene.draw(lambda *args: None)
+
+        labels = [call.args[2] for call in draw_text.call_args_list]
+        self.assertIn("HITS 49", labels)
+        self.assertIn(TRAINING_REWARD_TEXT_FORMAT.format(0), labels)
+
+    def test_later_updates_do_not_pay_the_reward_again(self):
+        scene, state = self.finish_with_hits(70, coins=10)
+
+        scene.update(1.0)
+        scene.update(1.0)
+
+        self.assertEqual(state.coins, 5010)
+        self.assertEqual(scene.reward_coins, 5000)
+        self.assertEqual(len(state.training_records), 1)
+
+    def test_early_pause_quit_does_not_pay_a_reward(self):
+        state = GameState(coins=25)
+        scene = TrainingScene(state=state)
+        scene.phase = "playing"
+        scene._hits = 70
+        scene.key_down("escape")
+        scene.pause_menu_index = 2
+
+        scene.key_down("space")
+        scene.update(1.0)
+
+        self.assertEqual(scene.pending_action, "return_to_lobby")
+        self.assertEqual(state.coins, 25)
+        self.assertEqual(state.training_records, [])
+        self.assertEqual(scene.reward_coins, 0)
+
+    def test_keyboard_early_exit_does_not_pay_a_reward(self):
+        state = GameState(coins=25)
+        scene = TrainingScene(state=state)
+        scene.phase = "playing"
+        scene._hits = 70
+
+        scene.key_down("q")
+        scene.update(1.0)
+
+        self.assertEqual(scene.pending_action, "return_to_lobby")
+        self.assertEqual(state.coins, 25)
+        self.assertEqual(state.training_records, [])
+        self.assertEqual(scene.reward_coins, 0)
+
+    def test_finishing_without_a_state_is_safe(self):
+        scene = TrainingScene()
+        scene.phase = "playing"
+        scene.time_remaining = 0.0
+        scene._hits = 70
+
+        scene.update(0.0)
+
+        self.assertEqual(scene.reward_coins, 0)
 
 
 class TrainingSceneMusicTests(unittest.TestCase):

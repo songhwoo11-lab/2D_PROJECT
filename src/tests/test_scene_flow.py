@@ -413,6 +413,21 @@ class SceneSwitchTests(unittest.TestCase):
         self.assertEqual(self.app.scene_kind, "lobby")
         self.assertEqual(self.app.state.training_records, [])
 
+    def test_finished_training_reward_is_kept_in_the_shared_state(self):
+        app = make_app()
+        initial_coins = app.state.coins
+        app.switch_scene("training")
+        app.scene.phase = "playing"
+        app.scene.time_remaining = 0.0
+        app.scene._hits = 70
+
+        app.scene.update(0.0)
+        app.scene.pending_action = "return_to_lobby"
+
+        self.assertTrue(app.handle_scene_action())
+        self.assertEqual(app.scene_kind, "lobby")
+        self.assertEqual(app.state.coins, initial_coins + 5000)
+
     def test_portal_starts_the_battle_scene(self):
         self.app.scene.pending_action = "start_battle"
 
