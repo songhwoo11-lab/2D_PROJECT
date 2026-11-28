@@ -17,11 +17,11 @@ from player import Player
 
 
 ENEMY_SPEED_KMH = {
-    EnemyType.BASIC: 10.0,
-    EnemyType.EXPLOSIVE: 12.0,
-    EnemyType.TANKER: 8.0,
-    EnemyType.ARCHER: 12.0,
-    EnemyType.ASSASSIN: 15.0,
+    EnemyType.BASIC: 16.0,
+    EnemyType.EXPLOSIVE: 17.0,
+    EnemyType.TANKER: 15.0,
+    EnemyType.ARCHER: 16.0,
+    EnemyType.ASSASSIN: 18.0,
 }
 
 
@@ -39,8 +39,8 @@ class SpeedConversionTests(unittest.TestCase):
             1000 / 3600 * 60,
         )
 
-    def test_player_speed_is_eighteen_kmh(self):
-        self.assertAlmostEqual(to_kmh(PLAYER_SPEED), 18.0)
+    def test_player_speed_is_twenty_kmh(self):
+        self.assertAlmostEqual(to_kmh(PLAYER_SPEED), 20.0)
 
     def test_bullet_speed_is_one_hundred_kmh(self):
         self.assertAlmostEqual(to_kmh(BULLET_SPEED), 100.0)
