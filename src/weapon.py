@@ -106,18 +106,18 @@ class WeaponUpgradeEffects:
 
 UPGRADE_EFFECTS = {
     DEFAULT_GUN_ID: WeaponUpgradeEffects(
-        damage=(5, 6, 6, 7, 7, 8, 8, 10, 10, 10, 10),
-        magazine_size=(10, 10, 12, 12, 14, 14, 16, 16, 20, 20, 20),
+        damage=(5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10),
+        magazine_size=(10, 10, 12, 12, 14, 14, 16, 16, 18, 18, 20),
         reload_seconds=(3.0, 3.0, 3.0, 3.0, 3.0, 2.5, 2.5, 2.5, 2.5, 2.5, 2.0),
     ),
     RIFLE_GUN_ID: WeaponUpgradeEffects(
-        damage=(20, 25, 25, 30, 30, 35, 35, 40, 40, 40, 40),
-        magazine_size=(30, 30, 35, 35, 40, 40, 45, 45, 50, 50, 50),
+        damage=(15, 18, 18, 21, 21, 24, 24, 27, 27, 30, 30),
+        magazine_size=(30, 30, 36, 36, 42, 42, 48, 48, 54, 54, 60),
         reload_seconds=(4.0, 4.0, 4.0, 4.0, 4.0, 3.5, 3.5, 3.5, 3.5, 3.5, 3.0),
     ),
     MACHINE_GUN_GUN_ID: WeaponUpgradeEffects(
-        damage=(12, 14, 14, 16, 16, 20, 20, 24, 24, 24, 24),
-        magazine_size=(50, 50, 70, 70, 90, 90, 110, 110, 150, 150, 150),
+        damage=(12, 14, 14, 16, 16, 20, 20, 22, 22, 24, 24),
+        magazine_size=(50, 50, 60, 60, 70, 70, 80, 80, 90, 90, 100),
         reload_seconds=(5.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 4.0, 3.0),
     ),
 }
