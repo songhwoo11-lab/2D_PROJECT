@@ -65,7 +65,7 @@ ENEMY_STATS = {
         30,
         8,
         0.8,
-        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
+        14 * KMH_TO_PIXELS_PER_SECOND,  # 12 km/h
         ENEMY_DEFAULT_RADIUS,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
     ),
@@ -74,7 +74,7 @@ ENEMY_STATS = {
         50,
         15,
         1.5,
-        17 * KMH_TO_PIXELS_PER_SECOND,  # 17 km/h
+        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=100,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
@@ -84,7 +84,7 @@ ENEMY_STATS = {
         60,
         5,
         2.0,
-        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
+        12 * KMH_TO_PIXELS_PER_SECOND,  # 12 km/h
         ENEMY_DEFAULT_RADIUS * 2,
     ),
     EnemyType.ASSASSIN: EnemyStats(
@@ -92,7 +92,7 @@ ENEMY_STATS = {
         20,
         10,
         0.5,
-        18 * KMH_TO_PIXELS_PER_SECOND,  # 18 km/h
+        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
         ENEMY_DEFAULT_RADIUS,
     ),
     EnemyType.ARCHER: EnemyStats(
@@ -100,7 +100,7 @@ ENEMY_STATS = {
         40,
         10,
         1.2,
-        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
+        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=600,
     ),
