@@ -624,7 +624,7 @@ class BattleScene:
                 self.wave_banner_remaining = WAVE_STRENGTH_BANNER_SECONDS
 
     def key_down(self, key):
-        if self.portal_transition_active:
+        if self.portal_transition_active or self._death_input_blocked:
             return
         key = key.lower()
         if key in self.keys:
@@ -693,9 +693,13 @@ class BattleScene:
                 self.clear_time = self.elapsed_time
 
     def key_up(self, key):
+        if self._death_input_blocked:
+            return
         self.keys.discard(key.lower())
 
     def mouse_move(self, screen_x, screen_y):
+        if self._death_input_blocked:
+            return
         self.mouse_screen_x = screen_x
         self.mouse_screen_y = screen_y
         if self.paused and not self.finished:
@@ -738,8 +742,16 @@ class BattleScene:
             self.mouse_screen_y,
         )
 
+    @property
+    def _death_input_blocked(self):
+        """줌인부터 마지막 정지까지의 죽음 연출 중에는 입력을 받지 않는다."""
+        return (
+            self.player.is_die_animating
+            and not self.player.is_ready_for_defeat
+        )
+
     def mouse_down(self, button, screen_x=None, screen_y=None):
-        if self.portal_transition_active:
+        if self.portal_transition_active or self._death_input_blocked:
             return
         if (
             button == "left"
@@ -766,6 +778,8 @@ class BattleScene:
             self._mouse_pressed = True
 
     def mouse_up(self, button):
+        if self._death_input_blocked:
+            return
         if button == "left":
             self.mouse_held = False
 
@@ -1058,6 +1072,10 @@ class BattleScene:
         self._update_hp_trails(delta_time)
         self._record_shot_feedback(bullets)
         if self.player.is_defeated:
+            # 죽음 연출 중에는 기존에 누르고 있던 키/마우스 상태도 남기지 않는다.
+            self.keys.clear()
+            self.mouse_held = False
+            self._mouse_pressed = False
             # 죽음 연출 시작 시점에 카메라를 정확히 플레이어에 맞춘 뒤,
             # 줌 오프셋을 반영한 화면 위치를 갱신해야 스프라이트가 밀리지 않는다.
             self.camera.follow(self.player.x, self.player.y)

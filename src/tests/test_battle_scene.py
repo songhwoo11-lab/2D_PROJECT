@@ -2872,6 +2872,81 @@ class RecordingWorldObject:
         self.order.append(self.name)
 
 
+class BattleSceneDeathInputTests(unittest.TestCase):
+    def setUp(self):
+        self.scene = make_scene(total_waves=1, spawn_rate=1000)
+        self.scene.player.hp = 0
+        self.scene.update(0.0)
+        self.assertTrue(self.scene._death_input_blocked)
+
+    def tearDown(self):
+        game_world.clear()
+
+    def test_every_keyboard_input_is_blocked_during_the_death_animation(self):
+        scene = self.scene
+        scene.keys.add("w")
+        original_mode = scene.gun.fire_mode
+        original_paused = scene.paused
+        original_debug_mode = scene.debug_mode
+
+        for key in ("escape", "f1", "e", "r", "space", "w"):
+            scene.key_down(key)
+        scene.key_up("w")
+
+        self.assertIn("w", scene.keys)
+        self.assertEqual(scene.gun.fire_mode, original_mode)
+        self.assertEqual(scene.paused, original_paused)
+        self.assertEqual(scene.debug_mode, original_debug_mode)
+        self.assertFalse(scene.settings_requested)
+        self.assertFalse(scene.exit_requested)
+
+    def test_every_mouse_input_is_blocked_during_the_death_animation(self):
+        scene = self.scene
+        original_position = (scene.mouse_screen_x, scene.mouse_screen_y)
+
+        scene.mouse_move(123, 456)
+        scene.mouse_down("left", 200, 300)
+        scene.mouse_up("left")
+
+        self.assertEqual(
+            (scene.mouse_screen_x, scene.mouse_screen_y),
+            original_position,
+        )
+        self.assertFalse(scene.mouse_held)
+        self.assertFalse(scene._mouse_pressed)
+
+    def test_held_input_is_cleared_when_the_death_animation_starts(self):
+        scene = make_scene(total_waves=1, spawn_rate=1000)
+        scene.keys.update(("w", "d"))
+        scene.mouse_held = True
+        scene._mouse_pressed = True
+
+        scene.player.hp = 0
+        scene.update(0.0)
+
+        self.assertEqual(scene.keys, set())
+        self.assertFalse(scene.mouse_held)
+        self.assertFalse(scene._mouse_pressed)
+
+    def test_input_stays_blocked_until_the_final_hold_ends(self):
+        while not self.scene.player.is_ready_for_defeat:
+            self.assertTrue(self.scene._death_input_blocked)
+            self.scene.update(1.0 / 60.0)
+
+        self.assertTrue(self.scene.finished)
+        self.assertFalse(self.scene._death_input_blocked)
+
+    def test_result_screen_accepts_space_after_the_death_animation(self):
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS)
+        self.scene.update(PLAYER_DIE_ANIMATION_SECONDS)
+        self.scene.update(PLAYER_DIE_HOLD_SECONDS)
+        self.assertTrue(self.scene.finished)
+
+        self.scene.key_down("space")
+
+        self.assertTrue(self.scene.exit_requested)
+
+
 class BattleSceneDeathRenderTests(unittest.TestCase):
     def setUp(self):
         self.scene = make_scene(total_waves=1, spawn_rate=1000)
