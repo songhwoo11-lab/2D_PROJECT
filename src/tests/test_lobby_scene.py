@@ -56,7 +56,12 @@ from lobby_scene import (
     records_difficulty_button_rect,
     records_exit_button_rect,
 )
-from player import Player
+from player import (
+    PLAYER_ANIMATION_FRAME_SECONDS,
+    PLAYER_ANIMATION_FRAMES_PER_ACTION,
+    Player,
+    PlayerAnimation,
+)
 from shop import GUN_SHOP_ORDER
 from weapon import RIFLE_GUN_ID
 
@@ -152,6 +157,27 @@ class LobbyFixedPositionTests(unittest.TestCase):
         center = LOBBY_NODE_BY_KEY["center"]
         self.assertEqual(self.scene.player.x, center.zone_x)
         self.assertEqual(self.scene.player.y, center.zone_y)
+
+    def test_update_advances_the_lobby_stand_animation(self):
+        player = self.scene.player
+        self.assertIs(player.animation_action, PlayerAnimation.STAND)
+        self.assertEqual(player.animation_frame, 0)
+
+        self.scene.update(PLAYER_ANIMATION_FRAME_SECONDS * 2)
+
+        self.assertIs(player.animation_action, PlayerAnimation.STAND)
+        self.assertEqual(player.animation_frame, 2)
+
+        self.scene.update(PLAYER_ANIMATION_FRAME_SECONDS * 7)
+        self.assertEqual(player.animation_frame, 1)
+
+    def test_lobby_stand_animation_wraps_after_every_frame(self):
+        player = self.scene.player
+        total = PLAYER_ANIMATION_FRAME_SECONDS * PLAYER_ANIMATION_FRAMES_PER_ACTION
+        self.scene.update(total)
+
+        self.assertEqual(player.animation_frame, 0)
+        self.assertIs(player.animation_action, PlayerAnimation.STAND)
 
     def test_unmapped_direction_keeps_the_current_node(self):
         press(self.scene, "a")
@@ -515,6 +541,20 @@ class LobbyPortalEntryTests(unittest.TestCase):
         self.assertIsNone(self.scene.panel)
         self.assertTrue(self.scene.portal_entry_active)
         self.assertIsNone(self.scene.pending_action)
+
+    def test_portal_entry_still_advances_the_stand_animation(self):
+        self.state.owned_guns = ["pistol"]
+        press(self.scene, "w")
+        press(self.scene, "space")
+        self.assertEqual(self.scene.panel, "gun_select")
+        press(self.scene, "space")
+        self.assertTrue(self.scene.portal_entry_active)
+        player = self.scene.player
+
+        self.scene.update(PLAYER_ANIMATION_FRAME_SECONDS * 3)
+
+        self.assertEqual(player.animation_frame, 3)
+        self.assertIs(player.animation_action, PlayerAnimation.STAND)
 
     def test_confirming_the_gun_selection_plays_the_portal_sound_once(self):
         self.state.owned_guns = ["pistol", "rifle"]

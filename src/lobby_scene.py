@@ -285,6 +285,8 @@ class LobbyScene:
         self._update_nearby_location()
         if self.portal_entry_active:
             self._update_portal_entry(delta_time)
+        if self.player is not None:
+            self.player.update_animation(delta_time)
 
     def _update_portal_entry(self, delta_time):
         self.portal_entry_elapsed = min(

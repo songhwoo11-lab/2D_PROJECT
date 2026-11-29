@@ -290,6 +290,12 @@ class Player:
         self.y += move_y * self.speed * delta_time
         self.x = min(max(self.x, self.radius), WORLD_WIDTH - self.radius)
         self.y = min(max(self.y, self.radius), WORLD_HEIGHT - self.radius)
+        self.update_animation(delta_time)
+
+    def update_animation(self, delta_time):
+        """이동 없이 애니메이션 프레임만 진행한다(로비/전시용)."""
+        if not math.isfinite(delta_time) or delta_time < 0:
+            raise ValueError("delta_time must be a finite non-negative number")
         if self.is_die_animating:
             self._advance_die_animation(delta_time)
             return
