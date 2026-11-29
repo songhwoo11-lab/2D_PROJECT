@@ -525,6 +525,13 @@ class ArcherEnemy(Enemy):
 class ExplosiveEnemy(Enemy):
     PLAYER_ATTACK_RADIUS = 200.0
     DEATH_EXPLOSION_RADIUS = 200.0
+    # 사망/자폭 후 실제 폭발까지의 전조 애니메이션 시간.
+    EXPLOSION_ANIMATION_SECONDS = 0.8
+    DEATH_ANIMATION_SECONDS = EXPLOSION_ANIMATION_SECONDS
+    DEATH_SHAKE_AMPLITUDE = 10.0
+    DEATH_SHAKE_STEPS_PER_SECOND = 12.0
+    DEATH_TINT_COLOR = (255, 0, 0)
+    SELF_DETONATION_RANGE_COLOR = (255, 80, 40, 160)
 
     def __init__(
         self,
@@ -534,6 +541,7 @@ class ExplosiveEnemy(Enemy):
         player=None,
         draw_rectangle=None,
         on_explode=None,
+        draw_circle=None,
     ):
         super().__init__(
             x,
@@ -544,8 +552,37 @@ class ExplosiveEnemy(Enemy):
             draw_rectangle=draw_rectangle,
         )
         self.on_explode = on_explode
+        self.draw_circle = draw_circle
+        self._explosion_animation_remaining = 0.0
+        self._pending_explosion = None
+        self._detonation_origin = None
+        self._self_detonation = False
+
+    @property
+    def is_explosion_animating(self):
+        return self._explosion_animation_remaining > 0.0
+
+    @property
+    def explosion_animation_progress(self):
+        if not self.is_explosion_animating:
+            return 0.0
+        return min(
+            1.0,
+            1.0 - self._explosion_animation_remaining / self.EXPLOSION_ANIMATION_SECONDS,
+        )
+
+    @property
+    def is_self_detonation(self):
+        return self._self_detonation
+
+    @property
+    def shows_attack_range(self):
+        return self.is_explosion_animating and self._self_detonation
 
     def update(self, delta_time):
+        if self.is_explosion_animating:
+            self._advance_explosion_animation(delta_time)
+            return
         if self.player is None or not self.is_alive or self.player.is_defeated:
             return
         self._update_attack_cooldown(delta_time)
@@ -566,45 +603,145 @@ class ExplosiveEnemy(Enemy):
                 )
             return
         if self._attack_cooldown_remaining <= 0:
-            Explosion(
-                self.x,
-                self.y,
-                self.PLAYER_ATTACK_RADIUS,
-                self.attack_damage,
-                ExplosionTarget.PLAYER_ONLY,
-                owner=self,
-            ).apply(player=self.player)
-            self._notify_explosion()
+            self.velocity_x = 0.0
+            self.velocity_y = 0.0
+            self._attack_cooldown_remaining = self.attack_interval
+            self._begin_explosion_animation(ExplosionTarget.PLAYER_ONLY, True)
             super().take_damage(
                 self.hp,
                 source=DAMAGE_SOURCE_EXPLOSION,
             )
+
+    def take_damage(self, amount, source=None):
+        was_alive = self.is_alive
+        defeated = super().take_damage(amount, source=source)
+        if not (was_alive and defeated):
+            return defeated
+        if source == DAMAGE_SOURCE_EXPLOSION:
+            # 연쇄 폭발은 기존처럼 즉시 적용한다.
+            self._apply_explosion(
+                ExplosionTarget.ENEMIES_ONLY,
+                self.x,
+                self.y,
+                self.DEATH_EXPLOSION_RADIUS,
+                player=None,
+            )
+            self._notify_explosion()
+            return defeated
+        self._begin_explosion_animation(ExplosionTarget.ENEMIES_ONLY, False)
+        return defeated
+
+    def _begin_explosion_animation(self, target, self_detonation):
+        if self.is_explosion_animating or self._pending_explosion is not None:
+            return
+        self._detonation_origin = (self.x, self.y)
+        self._pending_explosion = target
+        self._self_detonation = self_detonation
+        self._explosion_animation_remaining = self.EXPLOSION_ANIMATION_SECONDS
+
+    def _advance_explosion_animation(self, delta_time):
+        self._explosion_animation_remaining = max(
+            0.0,
+            self._explosion_animation_remaining - delta_time,
+        )
+        if self._explosion_animation_remaining > 0.0:
+            return
+        target = self._pending_explosion
+        origin_x, origin_y = self._detonation_origin
+        self._pending_explosion = None
+        if target is ExplosionTarget.PLAYER_ONLY:
+            self._apply_explosion(
+                target,
+                origin_x,
+                origin_y,
+                self.PLAYER_ATTACK_RADIUS,
+                player=self.player,
+            )
+        else:
+            self._apply_explosion(
+                ExplosionTarget.ENEMIES_ONLY,
+                origin_x,
+                origin_y,
+                self.DEATH_EXPLOSION_RADIUS,
+                player=None,
+            )
+        self._notify_explosion()
+
+    def _apply_explosion(self, target, x, y, radius, player=None):
+        explosion = Explosion(
+            x,
+            y,
+            radius,
+            self.attack_damage,
+            target,
+            owner=self,
+        )
+        if target is ExplosionTarget.PLAYER_ONLY:
+            explosion.apply(player=player)
+            return
+        enemies = (
+            obj
+            for layer in game_world.world
+            for obj in layer
+            if isinstance(obj, Enemy) and obj is not self
+        )
+        explosion.apply(enemies=enemies)
 
     def _notify_explosion(self):
         """Notify listeners once for each explosion caused by this enemy."""
         if self.on_explode is not None:
             self.on_explode()
 
-    def take_damage(self, amount, source=None):
-        was_alive = self.is_alive
-        defeated = super().take_damage(amount, source=source)
-        if was_alive and defeated:
-            enemies = (
-                obj
-                for layer in game_world.world
-                for obj in layer
-                if isinstance(obj, Enemy) and obj is not self
+    def _death_shake_offset(self):
+        elapsed = (
+            self.EXPLOSION_ANIMATION_SECONDS - self._explosion_animation_remaining
+        )
+        step = int(elapsed * self.DEATH_SHAKE_STEPS_PER_SECOND)
+        amplitude = self.DEATH_SHAKE_AMPLITUDE
+        return amplitude if step % 2 == 0 else -amplitude
+
+    def _death_tint(self):
+        progress = self.explosion_animation_progress
+        base = self.stat_tint_color()
+        red = self.DEATH_TINT_COLOR
+        return tuple(
+            round(base[index] + (red[index] - base[index]) * progress)
+            for index in range(3)
+        )
+
+    def _draw_attack_range(self, screen_x, screen_y):
+        color = self.SELF_DETONATION_RANGE_COLOR
+        if self.draw_circle is not None:
+            self.draw_circle(
+                round(screen_x),
+                round(screen_y),
+                round(self.PLAYER_ATTACK_RADIUS),
+                *color,
             )
-            Explosion(
-                self.x,
-                self.y,
-                self.DEATH_EXPLOSION_RADIUS,
-                self.attack_damage,
-                ExplosionTarget.ENEMIES_ONLY,
-                owner=self,
-            ).apply(enemies=enemies)
-            self._notify_explosion()
-        return defeated
+            return
+        try:
+            pico2d.draw_circle(
+                round(screen_x),
+                round(screen_y),
+                round(self.PLAYER_ATTACK_RADIUS),
+                *color,
+                False,
+            )
+        except Exception:
+            pass
+
+    def draw(self):
+        if not self.is_explosion_animating:
+            super().draw()
+            return
+        base_x, base_y = self._screen_position or (self.x, self.y)
+        self._draw_image(
+            base_x + self._death_shake_offset(),
+            base_y,
+            tint=self._death_tint(),
+        )
+        if self.shows_attack_range:
+            self._draw_attack_range(base_x, base_y)
 
 
 ENEMY_CLASSES = {
@@ -625,6 +762,7 @@ def create_enemy(
     draw_rectangle,
     arrow_image=None,
     on_explode=None,
+    draw_circle=None,
     grave_image=None,
     revive_random_source=None,
     on_revive=None,
@@ -640,8 +778,11 @@ def create_enemy(
     }
     if enemy_type is EnemyType.ARCHER:
         kwargs["arrow_image"] = arrow_image
-    if enemy_type is EnemyType.EXPLOSIVE and on_explode is not None:
-        kwargs["on_explode"] = on_explode
+    if enemy_type is EnemyType.EXPLOSIVE:
+        if on_explode is not None:
+            kwargs["on_explode"] = on_explode
+        if draw_circle is not None:
+            kwargs["draw_circle"] = draw_circle
     if enemy_type is EnemyType.BASIC:
         kwargs["grave_image"] = grave_image
         kwargs["revive_random_source"] = revive_random_source

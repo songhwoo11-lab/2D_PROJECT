@@ -34,6 +34,13 @@ class Explosion:
         self.owner = owner
         self._applied = False
 
+    @staticmethod
+    def _target_hit_radius(candidate):
+        """Return the hit radius used by the candidate's own collision rules."""
+        if isinstance(candidate, Enemy):
+            return candidate.hitbox_radius
+        return getattr(candidate, "radius", 0.0)
+
     def apply(self, player=None, enemies=()):
         if self._applied:
             return ()
@@ -52,7 +59,8 @@ class Explosion:
             if isinstance(candidate, Enemy) and not candidate.is_hittable:
                 continue
             distance = math.hypot(candidate.x - self.x, candidate.y - self.y)
-            if distance <= self.radius + DISTANCE_EPSILON:
+            hit_radius = self.radius + self._target_hit_radius(candidate)
+            if distance <= hit_radius + DISTANCE_EPSILON:
                 if isinstance(candidate, Enemy):
                     candidate.take_damage(
                         self.damage,

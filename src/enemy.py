@@ -65,7 +65,7 @@ ENEMY_STATS = {
         30,
         8,
         0.8,
-        14 * KMH_TO_PIXELS_PER_SECOND,  # 12 km/h
+        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
         ENEMY_DEFAULT_RADIUS,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
     ),
@@ -74,7 +74,7 @@ ENEMY_STATS = {
         50,
         15,
         1.5,
-        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
+        17 * KMH_TO_PIXELS_PER_SECOND,  # 17 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=100,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
@@ -84,7 +84,7 @@ ENEMY_STATS = {
         60,
         5,
         2.0,
-        12 * KMH_TO_PIXELS_PER_SECOND,  # 12 km/h
+        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
         ENEMY_DEFAULT_RADIUS * 2,
     ),
     EnemyType.ASSASSIN: EnemyStats(
@@ -92,7 +92,7 @@ ENEMY_STATS = {
         20,
         10,
         0.5,
-        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
+        18 * KMH_TO_PIXELS_PER_SECOND,  # 18 km/h
         ENEMY_DEFAULT_RADIUS,
     ),
     EnemyType.ARCHER: EnemyStats(
@@ -100,7 +100,7 @@ ENEMY_STATS = {
         40,
         10,
         1.2,
-        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
+        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=600,
     ),
@@ -167,9 +167,9 @@ class Enemy:
         """Return the sprite tint for the currently applied stat multiplier."""
         return enemy_stat_tint_color(self.stat_multiplier)
 
-    def _apply_stat_tint(self):
+    def _apply_stat_tint(self, tint=None):
         """Tint the enemy sprite and return the texture to restore afterwards."""
-        tint = self.stat_tint_color()
+        tint = self.stat_tint_color() if tint is None else tint
         if tint == ENEMY_WHITE_TINT:
             return None
         texture = getattr(self.image, "texture", None)
@@ -182,8 +182,8 @@ class Enemy:
         if texture is not None:
             pico2d.SDL_SetTextureColorMod(texture, *ENEMY_WHITE_TINT)
 
-    def _draw_image(self, x, y):
-        texture = self._apply_stat_tint()
+    def _draw_image(self, x, y, tint=None):
+        texture = self._apply_stat_tint(tint)
         try:
             self.image.draw(x, y, self.radius * 2, self.radius * 2)
         finally:

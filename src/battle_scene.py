@@ -329,6 +329,7 @@ class BattleScene:
             self.enemy_draw_rectangle,
             arrow_image=self.arrow_image,
             on_explode=self._play_boom_sound,
+            draw_circle=self.enemy_draw_circle,
             grave_image=self.grave_image,
             revive_random_source=self.revive_random_source,
             on_revive=self._revive_basic_enemy,
@@ -1146,6 +1147,7 @@ class BattleScene:
             if isinstance(obj, Enemy)
             and not obj.is_alive
             and not getattr(obj, "is_reviving", False)
+            and not getattr(obj, "is_explosion_animating", False)
         ]
         for enemy in defeated:
             self._reward_enemy_defeat(enemy)

@@ -870,6 +870,7 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
 
         with patch("enemy_types.Explosion", FakeExplosion):
             enemy.update(0.0)
+            enemy.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
@@ -886,11 +887,158 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
 
         with patch("enemy_types.Explosion", FakeExplosion):
             enemy.take_damage(enemy.hp)
+            enemy.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
         self.assertEqual(explosion.radius, 200.0)
         self.assertEqual(explosion.target.value, "enemies")
+
+
+class ExplosiveEnemyDeathAnimationTests(unittest.TestCase):
+    class RecordingImage:
+        texture = "explosive-texture"
+
+        def __init__(self):
+            self.draws = []
+
+        def draw(self, x, y, width=None, height=None):
+            self.draws.append((x, y, width, height))
+
+    def setUp(self):
+        game_world.clear()
+        FakeExplosion.calls.clear()
+
+    def tearDown(self):
+        game_world.clear()
+
+    def make_enemy(self, x=300.0, y=400.0, player=None):
+        image = self.RecordingImage()
+        enemy = ExplosiveEnemy(
+            x,
+            y,
+            image=image,
+            player=player if player is not None else FakePlayer(),
+        )
+        enemy.draw_rectangle = lambda *args: None
+        return enemy, image
+
+    def test_animation_duration_is_0_8_seconds(self):
+        self.assertEqual(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS, 0.8)
+        self.assertEqual(ExplosiveEnemy.DEATH_ANIMATION_SECONDS, 0.8)
+
+    def test_player_kill_waits_the_full_animation_before_exploding(self):
+        enemy, _image = self.make_enemy()
+        duration = ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS
+
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.take_damage(enemy.hp)
+
+            self.assertTrue(enemy.is_explosion_animating)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(duration / 2)
+            self.assertAlmostEqual(enemy.explosion_animation_progress, 0.5)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(duration / 2 - 0.05)
+            self.assertTrue(enemy.is_explosion_animating)
+            self.assertAlmostEqual(enemy._explosion_animation_remaining, 0.05)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(0.06)
+
+        self.assertFalse(enemy.is_explosion_animating)
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        explosion = FakeExplosion.calls[0]
+        self.assertEqual(explosion.x, 300.0)
+        self.assertEqual(explosion.y, 400.0)
+        self.assertEqual(explosion.radius, ExplosiveEnemy.DEATH_EXPLOSION_RADIUS)
+        self.assertEqual(explosion.target.value, "enemies")
+
+    def test_self_detonation_waits_the_full_animation_and_shows_the_attack_range(self):
+        player = FakePlayer()
+        enemy, _image = self.make_enemy(player.x, player.y, player=player)
+        circles = []
+        enemy.draw_circle = lambda *args: circles.append(args)
+
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.update(0.0)
+
+            self.assertTrue(enemy.is_explosion_animating)
+            self.assertTrue(enemy.shows_attack_range)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.draw()
+
+            self.assertEqual(
+                circles,
+                [
+                    (
+                        round(player.x),
+                        round(player.y),
+                        round(ExplosiveEnemy.PLAYER_ATTACK_RADIUS),
+                        *ExplosiveEnemy.SELF_DETONATION_RANGE_COLOR,
+                    )
+                ],
+            )
+
+            enemy.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+
+        self.assertFalse(enemy.is_explosion_animating)
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        explosion = FakeExplosion.calls[0]
+        self.assertEqual(explosion.radius, ExplosiveEnemy.PLAYER_ATTACK_RADIUS)
+        self.assertEqual(explosion.target.value, "player")
+        self.assertIs(explosion.player, player)
+
+    def test_player_kill_animation_does_not_show_the_attack_range(self):
+        enemy, _image = self.make_enemy()
+        circles = []
+        enemy.draw_circle = lambda *args: circles.append(args)
+
+        enemy.take_damage(enemy.hp)
+        enemy.draw()
+
+        self.assertTrue(enemy.is_explosion_animating)
+        self.assertFalse(enemy.shows_attack_range)
+        self.assertEqual(circles, [])
+
+    def test_animation_shakes_left_right_and_turns_red(self):
+        enemy, image = self.make_enemy()
+
+        with patch("enemy.pico2d.SDL_SetTextureColorMod", return_value=0):
+            enemy.take_damage(enemy.hp)
+
+            enemy.update(0.1)
+            enemy.draw()
+            first_x = image.draws[-1][0]
+            first_tint = enemy._death_tint()
+
+            enemy.update(0.1)
+            enemy.draw()
+            second_x = image.draws[-1][0]
+            second_tint = enemy._death_tint()
+
+        self.assertEqual(first_x, 300.0 - ExplosiveEnemy.DEATH_SHAKE_AMPLITUDE)
+        self.assertEqual(second_x, 300.0 + ExplosiveEnemy.DEATH_SHAKE_AMPLITUDE)
+        self.assertEqual(first_tint[0], 255)
+        self.assertEqual(second_tint[0], 255)
+        self.assertLess(second_tint[1], first_tint[1])
+        self.assertGreater(second_tint[1], 0)
+
+    def test_explosion_damage_still_explodes_immediately(self):
+        enemy, _image = self.make_enemy()
+
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.take_damage(
+                enemy.hp,
+                source=DAMAGE_SOURCE_EXPLOSION,
+            )
+
+        self.assertFalse(enemy.is_explosion_animating)
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        self.assertEqual(FakeExplosion.calls[0].target.value, "enemies")
 
 
 if __name__ == "__main__":
