@@ -395,6 +395,9 @@ class GameApp:
             str(directory / "game logo.png")
         )
         self.assets["player_image"] = pico2d.load_image(str(directory / "boy.png"))
+        self.assets["player_animation_sheet_image"] = pico2d.load_image(
+            str(directory / "boy_animation_sheet.png")
+        )
         self.assets["player_flash_image"] = pico2d.load_image(
             str(directory / "player_flash.png")
         )
@@ -480,6 +483,7 @@ class GameApp:
             LOBBY_PLAYER_START_Y,
             image=self.assets["player_image"],
             flash_image=self.assets.get("player_flash_image"),
+            animation_sheet=self.assets.get("player_animation_sheet_image"),
         )
         return LobbyScene(
             player,
@@ -503,6 +507,7 @@ class GameApp:
             WORLD_HEIGHT / 2,
             image=self.assets["player_image"],
             flash_image=self.assets.get("player_flash_image"),
+            animation_sheet=self.assets.get("player_animation_sheet_image"),
         )
         gun_images = self.assets.get("shop_gun_images", {})
         gun_image = gun_images.get(
@@ -582,6 +587,7 @@ class GameApp:
             SCREEN_HEIGHT / 2,
             image=self.assets["player_image"],
             flash_image=self.assets.get("player_flash_image"),
+            animation_sheet=self.assets.get("player_animation_sheet_image"),
         )
         return TrainingScene(
             player=player,

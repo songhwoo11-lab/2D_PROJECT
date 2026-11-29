@@ -289,6 +289,7 @@ class BattleScene:
             self._set_portal_player_transform(0.0)
         game_world.clear()
         game_world.add_object(self.player, depth=1)
+        self.camera.reset_zoom()
         if self.portal_transition_active:
             self.camera.follow(*self.initial_player_position)
         else:
@@ -299,6 +300,8 @@ class BattleScene:
         self._start_battle_music()
 
     def close(self):
+        self._set_render_scale(1.0)
+        self.camera.reset_zoom()
         game_world.clear()
 
     def _apply_player_max_hp(self):
@@ -848,6 +851,7 @@ class BattleScene:
         self.portal_transition_opacity = 1.0
         self.portal_transition_scale = 1.0
         self.player.reset_render_transform()
+        self.player.reset_animation()
         self.player.x, self.player.y = self.initial_player_position
         self._apply_player_max_hp()
         self.player.aim_angle = 0.0
@@ -885,6 +889,7 @@ class BattleScene:
         self.settings_requested = False
         game_world.clear()
         game_world.add_object(self.player, depth=1)
+        self.camera.reset_zoom()
         self.camera.follow(self.player.x, self.player.y)
         self._update_player_view()
         self._start_battle_music()
@@ -1049,10 +1054,17 @@ class BattleScene:
         self._update_hp_trails(delta_time)
         self._record_shot_feedback(bullets)
         if self.player.is_defeated:
-            self._finish(BattleResult.DEFEAT)
+            # 죽음 연출 시작 시점에 카메라를 정확히 플레이어에 맞춘 뒤,
+            # 줌 오프셋을 반영한 화면 위치를 갱신해야 스프라이트가 밀리지 않는다.
+            self.camera.follow(self.player.x, self.player.y)
+            self._update_death_camera()
+            self._update_player_view()
+            if self.player.is_ready_for_defeat:
+                self._finish(BattleResult.DEFEAT)
             return
 
         self.camera.follow(self.player.x, self.player.y)
+        self._update_death_camera()
         world_x, world_y = self.camera.screen_to_world(
             self.mouse_screen_x,
             self.mouse_screen_y,
@@ -1157,7 +1169,44 @@ class BattleScene:
         screen_x, screen_y = self.camera.world_to_screen(self.player.x, self.player.y)
         self.player.set_screen_position(screen_x, screen_y)
 
+    def _update_death_camera(self):
+        """죽음 연출의 줌을 플레이어 화면 위치를 중심으로 적용한다."""
+        if not self.player.is_die_animating:
+            self.camera.reset_zoom()
+            return
+        focus_x = self.player.x - self.camera.x
+        focus_y = self.player.y - self.camera.y
+        self.camera.set_zoom(self.player.die_zoom_scale, focus_x, focus_y)
+
+    @staticmethod
+    def _set_render_scale(scale):
+        """SDL 렌더러 전체 스케일을 조정한다(캔버스가 없으면 무시)."""
+        core = getattr(pico2d, "pico2d", None)
+        renderer = getattr(core, "renderer", None) if core is not None else None
+        set_scale = getattr(pico2d, "SDL_RenderSetScale", None)
+        if renderer is not None and set_scale is not None:
+            set_scale(renderer, scale, scale)
+
+    def _render_world_objects(self):
+        """죽음 연출 중에는 플레이어를 마지막에 그리기 위해 월드 렌더에서 제외한다."""
+        if self.player.is_die_animating:
+            game_world.render(
+                lambda obj: obj is not self.player and self._is_visible_on_screen(obj)
+            )
+            return
+        game_world.render(self._is_visible_on_screen)
+
+    def _draw_player_on_top_if_dying(self):
+        if not self.player.is_die_animating:
+            return
+        if not self._is_visible_on_screen(self.player):
+            return
+        # 전체 화면 줌은 SDL 렌더 스케일로 처리하므로 스프라이트는 1배로 그린다.
+        self.player.draw(scale=1.0)
+
     def draw(self, draw_rectangle):
+        # 죽음 연출에서는 배경/적/총/HUD를 제외한 월드 전체를 줌인한다.
+        self._set_render_scale(self.camera.zoom)
         background_x, background_y = self.camera.world_to_screen(
             WORLD_WIDTH / 2,
             WORLD_HEIGHT / 2,
@@ -1195,7 +1244,7 @@ class BattleScene:
                         BATTLE_PORTAL_IMAGE_WIDTH,
                         BATTLE_PORTAL_IMAGE_HEIGHT,
                     )
-            game_world.render(self._is_visible_on_screen)
+            self._render_world_objects()
             if self._selected_gun_image() is not None:
                 if self.portal_fade_active or self.portal_camera_pan_active:
                     self._draw_gun()
@@ -1207,6 +1256,8 @@ class BattleScene:
                         allow_flip=False,
                         screen_offset=self._portal_gun_screen_offset(),
                     )
+            self._draw_player_on_top_if_dying()
+            self._set_render_scale(1.0)
             return
 
         for layer in game_world.world:
@@ -1214,7 +1265,7 @@ class BattleScene:
                 if isinstance(obj, (Arrow, Bullet, Enemy)):
                     screen_x, screen_y = self.camera.world_to_screen(obj.x, obj.y)
                     obj.set_screen_position(screen_x, screen_y)
-        game_world.render(self._is_visible_on_screen)
+        self._render_world_objects()
         self._draw_spawn_warnings()
         self._draw_pickups(draw_rectangle)
         for x, y, label, _ in self.shot_feedbacks:
@@ -1236,6 +1287,8 @@ class BattleScene:
             self._draw_enemy_debug_circles()
         if self._selected_gun_image() is not None:
             self._draw_gun()
+        self._draw_player_on_top_if_dying()
+        self._set_render_scale(1.0)
         if self.hud_font is None:
             raise RuntimeError("BattleScene.draw requires a loaded HUD font")
         self._draw_wave_banner()

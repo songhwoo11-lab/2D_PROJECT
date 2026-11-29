@@ -50,7 +50,13 @@ from game_config import (
 from explosion import Explosion, ExplosionTarget
 import game_world
 import hud
-from player import Player
+from player import (
+    PLAYER_DIE_ANIMATION_SECONDS,
+    PLAYER_DIE_HOLD_SECONDS,
+    PLAYER_DIE_INTRO_HOLD_SECONDS,
+    PLAYER_DIE_ZOOM_SCALE,
+    Player,
+)
 from pickup import CoolingPickup, HealthPickup, MagazinePickup
 from weapon import (
     DEFAULT_GUN_ID,
@@ -59,6 +65,12 @@ from weapon import (
     RIFLE_GUN_ID,
 )
 from waves import WaveDirector, wave_stat_multiplier
+
+PLAYER_DEFEAT_DELAY_SECONDS = (
+    PLAYER_DIE_INTRO_HOLD_SECONDS
+    + PLAYER_DIE_ANIMATION_SECONDS
+    + PLAYER_DIE_HOLD_SECONDS
+)
 
 
 class FakeBackground:
@@ -574,6 +586,12 @@ class BattleSceneMusicTests(unittest.TestCase):
         audio.events.clear()
 
         scene.update(0.0)
+        self.assertEqual(audio.events, [])
+
+        scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS + PLAYER_DIE_ANIMATION_SECONDS)
+        self.assertEqual(audio.events, [])
+
+        scene.update(PLAYER_DIE_HOLD_SECONDS)
 
         self.assertEqual(
             audio.events,
@@ -591,15 +609,19 @@ class BattleSceneMusicTests(unittest.TestCase):
 
         scene.update(0.0)
         scene.update(0.5)
+        self.assertEqual(audio.events, [])
 
-        self.assertEqual(
-            audio.events,
-            [
-                ("stop",),
-                ("stop_sound", RELOAD_SOUND_FILE),
-                ("play_sound", DEFEAT_MUSIC_FILE),
-            ],
-        )
+        scene.update(PLAYER_DEFEAT_DELAY_SECONDS)
+
+        expected_events = [
+            ("stop",),
+            ("stop_sound", RELOAD_SOUND_FILE),
+            ("play_sound", DEFEAT_MUSIC_FILE),
+        ]
+        self.assertEqual(audio.events, expected_events)
+
+        scene.update(0.5)
+        self.assertEqual(audio.events, expected_events)
 
     def test_victory_plays_the_win_track_once(self):
         scene, audio = self.make_audio_scene()
@@ -1986,6 +2008,13 @@ class BattleSceneFlowTests(unittest.TestCase):
         self.scene.player.hp = 0
 
         self.scene.update(0.0)
+        self.assertFalse(self.scene.finished)
+
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS + PLAYER_DIE_ANIMATION_SECONDS)
+        self.assertFalse(self.scene.finished)
+        self.assertIsNone(self.scene.result)
+
+        self.scene.update(PLAYER_DIE_HOLD_SECONDS)
 
         self.assertTrue(self.scene.finished)
         self.assertIs(self.scene.result, BattleResult.DEFEAT)
@@ -2733,10 +2762,19 @@ class BattleSceneRecordTests(unittest.TestCase):
         self.scene.player.hp = 0
 
         self.scene.update(0.2)
+        self.assertIsNone(self.scene.result)
+
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS + PLAYER_DIE_ANIMATION_SECONDS)
+        self.assertIsNone(self.scene.result)
+
+        self.scene.update(PLAYER_DIE_HOLD_SECONDS)
 
         self.assertIs(self.scene.result, BattleResult.DEFEAT)
         self.assertIsNone(self.scene.clear_time)
-        self.assertAlmostEqual(self.scene.elapsed_time, 0.3)
+        self.assertAlmostEqual(
+            self.scene.elapsed_time,
+            0.1 + 0.2 + PLAYER_DEFEAT_DELAY_SECONDS,
+        )
 
     def test_quitting_keeps_the_reached_wave(self):
         self.scene.reached_wave = 4
@@ -2784,6 +2822,122 @@ class BattleSceneRecordTests(unittest.TestCase):
 
         self.assertEqual(scene.wave_director.total_waves, 2)
         self.assertEqual(scene.wave_director.spawn_rate, 500)
+
+
+class RecordingWorldObject:
+    def __init__(self, order, name="overlay"):
+        self.x = 0.0
+        self.y = 0.0
+        self.radius = 10.0
+        self.order = order
+        self.name = name
+
+    def update(self, delta_time):
+        pass
+
+    def draw(self):
+        self.order.append(self.name)
+
+
+class BattleSceneDeathRenderTests(unittest.TestCase):
+    def setUp(self):
+        self.scene = make_scene(total_waves=1, spawn_rate=1000)
+        self.scene.player.image = FakeImage()
+        self.order = []
+
+    def tearDown(self):
+        game_world.clear()
+        # 이 테스트에서 만든 depth 2 레이어를 정리해 world 기본 구조를 유지한다.
+        del game_world.world[2:]
+
+    def _draw_scene(self):
+        with mock.patch.object(hud, "_measure_text_width", return_value=60):
+            self.scene.draw(lambda *args: None)
+
+    def test_death_zooms_the_whole_camera_not_just_the_player_sprite(self):
+        self.scene.player.hp = 0
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS / 2)
+
+        self._draw_scene()
+
+        self.assertAlmostEqual(self.scene.camera.zoom, 1.5)
+        focus_x, focus_y = self.scene.camera.zoom_focus
+        self.assertAlmostEqual(focus_x, self.scene.player.x - self.scene.camera.x)
+        self.assertAlmostEqual(focus_y, self.scene.player.y - self.scene.camera.y)
+        _, _, width, height = self.scene.player.image.draws[-1]
+        self.assertAlmostEqual(width, self.scene.player.radius * 2)
+        self.assertAlmostEqual(height, self.scene.player.radius * 2)
+
+    def test_death_camera_zoom_stays_at_full_scale_after_the_intro(self):
+        self.scene.player.hp = 0
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS + PLAYER_DIE_ANIMATION_SECONDS)
+
+        self._draw_scene()
+
+        self.assertAlmostEqual(self.scene.camera.zoom, PLAYER_DIE_ZOOM_SCALE)
+
+    def test_player_screen_position_tracks_the_zoom_offset_while_dying(self):
+        self.scene.player.hp = 0
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS / 2)
+
+        self._draw_scene()
+
+        expected = self.scene.camera.world_to_screen(
+            self.scene.player.x,
+            self.scene.player.y,
+        )
+        screen_x, screen_y = self.scene.player.screen_position
+        self.assertAlmostEqual(screen_x, expected[0])
+        self.assertAlmostEqual(screen_y, expected[1])
+        # pico2d 논리 y를 SDL 물리 y로 바꾸면 (H - y) * zoom 이며,
+        # 줌 전과 같은 화면 자리(중앙)에 있어야 한다.
+        self.assertAlmostEqual(screen_x * self.scene.camera.zoom, SCREEN_WIDTH / 2)
+        self.assertAlmostEqual(
+            (SCREEN_HEIGHT - screen_y) * self.scene.camera.zoom,
+            SCREEN_HEIGHT / 2,
+        )
+
+    def test_player_world_position_does_not_change_while_dying(self):
+        self.scene.player.hp = 0
+        original_x, original_y = self.scene.player.x, self.scene.player.y
+
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS)
+        self.scene.update(PLAYER_DIE_ANIMATION_SECONDS)
+        self.scene.update(PLAYER_DIE_HOLD_SECONDS)
+
+        self.assertAlmostEqual(self.scene.player.x, original_x)
+        self.assertAlmostEqual(self.scene.player.y, original_y)
+
+    def test_reset_map_restores_the_camera_zoom(self):
+        self.scene.player.hp = 0
+        self.scene.update(PLAYER_DIE_INTRO_HOLD_SECONDS)
+
+        self.scene.reset_map()
+
+        self.assertAlmostEqual(self.scene.camera.zoom, 1.0)
+
+    def test_death_player_is_drawn_once_above_other_world_objects(self):
+        overlay = RecordingWorldObject(self.order)
+        game_world.add_object(overlay, depth=2)
+        self.scene.player.hp = 0
+        self.scene.update(0.0)
+        self.scene.player.draw = mock.Mock(
+            side_effect=lambda **kwargs: self.order.append("player")
+        )
+
+        self._draw_scene()
+
+        self.assertEqual(self.order.count("player"), 1)
+        self.assertEqual(self.order.count("overlay"), 1)
+        self.assertGreater(self.order.index("player"), self.order.index("overlay"))
+
+    def test_player_is_visible_while_the_death_intro_is_blinking_off(self):
+        self.scene.player.hp = 0
+        self.scene.update(0.1)
+
+        self._draw_scene()
+
+        self.assertEqual(len(self.scene.player.image.draws), 1)
 
 
 if __name__ == "__main__":
