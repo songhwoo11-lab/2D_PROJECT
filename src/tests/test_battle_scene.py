@@ -51,11 +51,14 @@ from explosion import Explosion, ExplosionTarget
 import game_world
 import hud
 from player import (
+    PLAYER_ANIMATION_FRAMES_PER_ACTION,
+    PLAYER_ANIMATION_FRAME_SECONDS,
     PLAYER_DIE_ANIMATION_SECONDS,
     PLAYER_DIE_HOLD_SECONDS,
     PLAYER_DIE_INTRO_HOLD_SECONDS,
     PLAYER_DIE_ZOOM_SCALE,
     Player,
+    PlayerAnimation,
 )
 from pickup import CoolingPickup, HealthPickup, MagazinePickup
 from weapon import (
@@ -1058,6 +1061,36 @@ class BattleScenePortalTransitionTests(unittest.TestCase):
         self.assertFalse(self.scene.shows_aim_cursor)
         self.assertTrue(self.scene.shows_system_cursor)
         self.assertEqual(self.scene.start_countdown_remaining, 3.0)
+
+    def test_transition_starts_the_stand_animation_from_frame_zero(self):
+        player = self.scene.player
+
+        self.assertIs(player.animation_action, PlayerAnimation.STAND)
+        self.assertEqual(player.animation_frame, 0)
+
+        # 포털 페이드/팬 단계에서도 stand 프레임이 계속 전진한다.
+        self.scene.update(PLAYER_ANIMATION_FRAME_SECONDS)
+        self.assertIs(player.animation_action, PlayerAnimation.STAND)
+        self.assertEqual(player.animation_frame, 1)
+
+        self.scene.update(PLAYER_ANIMATION_FRAME_SECONDS)
+        self.assertEqual(player.animation_frame, 2)
+
+    def test_stand_animation_keeps_playing_through_the_whole_portal_transition(self):
+        player = self.scene.player
+        total = battle_scene.BATTLE_PORTAL_EXIT_SECONDS
+        total += battle_scene.BATTLE_PORTAL_FADE_SECONDS
+        total += battle_scene.BATTLE_PORTAL_CAMERA_PAN_SECONDS
+        step = 1.0 / 60.0
+
+        elapsed = 0.0
+        while self.scene.portal_transition_active:
+            self.scene.update(step)
+            elapsed += step
+            self.assertIs(player.animation_action, PlayerAnimation.STAND)
+        self.assertLessEqual(elapsed, total + step * 2)
+
+        self.assertFalse(self.scene.portal_transition_active)
 
     def test_transition_plays_the_portal_exit_sound_once(self):
         audio = RecordingAudio()

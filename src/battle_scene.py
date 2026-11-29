@@ -286,6 +286,8 @@ class BattleScene:
 
         if self.portal_transition_active:
             self.player.x, self.player.y = self.portal_transition_start_position
+            # 포털에서 나오는 순간부터 stand 애니메이션을 시작한다.
+            self.player.reset_animation()
             self._set_portal_player_transform(0.0)
         game_world.clear()
         game_world.add_object(self.player, depth=1)
@@ -990,6 +992,8 @@ class BattleScene:
         self._start_battle_music()
 
     def _update_portal_transition(self, delta_time):
+        # 포털 등장 연출 전체에서 stand 애니메이션을 계속 진행한다.
+        self.player.update_animation(delta_time)
         if self.portal_camera_pan_active:
             self._update_portal_camera_pan(delta_time)
             return
