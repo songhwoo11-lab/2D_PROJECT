@@ -16,6 +16,18 @@ from enemy import (
     enemy_stat_tint_color,
 )
 from enemy_types import (
+    ARCHER_ANIMATION_FRAME_HEIGHT,
+    ARCHER_ANIMATION_FRAME_SECONDS,
+    ARCHER_ANIMATION_FRAME_WIDTH,
+    ARCHER_ANIMATION_FRAMES_PER_ACTION,
+    ARCHER_ANIMATION_SHEET_HEIGHT,
+    ARCHER_ATTACK_CHARGE_FRAMES,
+    ARCHER_ATTACK_FIRE_FIRST_FRAME,
+    ARCHER_ATTACK_FIRE_FRAMES,
+    ARCHER_ATTACK_FIRE_SECONDS,
+    ARCHER_ATTACK_WARNING_FRAME,
+    ARCHER_BULLET_HIT_SECONDS,
+    ARCHER_DIE_SECONDS,
     ASSASSIN_STRAIGHT_ATTACK_SECONDS,
     BASIC_ANIMATION_FRAME_HEIGHT,
     BASIC_ANIMATION_FRAME_WIDTH,
@@ -40,6 +52,8 @@ from enemy_types import (
     EXPLOSIVE_DIE_FRAMES,
     EXPLOSIVE_DIE_SECONDS,
     LEGACY_EXPLOSION_ANIMATION_SECONDS,
+    ArcherAnimation,
+    ArcherEnemy,
     AssassinEnemy,
     BasicAnimation,
     BasicEnemy,
@@ -1461,6 +1475,206 @@ class BasicAnimationTests(unittest.TestCase):
         self.assertFalse(enemy.is_reviving)
         self.assertTrue(enemy.is_die_animating)
         self.assertIs(enemy._animation_action, BasicAnimation.DIE2)
+
+
+class ArcherAnimationTests(unittest.TestCase):
+    def setUp(self):
+        game_world.clear()
+        self.sheet = FakeAnimationSheet()
+        self.player = FakePlayer()
+
+    def tearDown(self):
+        game_world.clear()
+        del game_world.world[2:]
+
+    def make_enemy(self, x=0.0, player=None):
+        return ArcherEnemy(
+            x,
+            0.0,
+            image=FakeAssassinImage(),
+            player=self.player if player is None else player,
+            draw_rectangle=lambda *args: None,
+            arrow_image=None,
+            animation_sheet=self.sheet,
+        )
+
+    def test_sheet_rows_follow_walk_attack_hit_die_order(self):
+        enemy = self.make_enemy()
+        expected_bottoms = {
+            ArcherAnimation.WALK: ARCHER_ANIMATION_SHEET_HEIGHT
+            - ARCHER_ANIMATION_FRAME_HEIGHT,
+            ArcherAnimation.ATTACK: ARCHER_ANIMATION_SHEET_HEIGHT
+            - 2 * ARCHER_ANIMATION_FRAME_HEIGHT,
+            ArcherAnimation.HIT: ARCHER_ANIMATION_SHEET_HEIGHT
+            - 3 * ARCHER_ANIMATION_FRAME_HEIGHT,
+            ArcherAnimation.DIE: ARCHER_ANIMATION_SHEET_HEIGHT
+            - 4 * ARCHER_ANIMATION_FRAME_HEIGHT,
+        }
+        for action, bottom in expected_bottoms.items():
+            with self.subTest(action=action):
+                enemy.animation_action = action
+                enemy.animation_frame = 3
+                self.assertEqual(
+                    enemy.animation_frame_rect,
+                    (
+                        3 * ARCHER_ANIMATION_FRAME_WIDTH,
+                        bottom,
+                        ARCHER_ANIMATION_FRAME_WIDTH,
+                        ARCHER_ANIMATION_FRAME_HEIGHT,
+                    ),
+                )
+
+    def test_walk_repeats_frames_and_flips_towards_the_player(self):
+        self.player.x = 5000.0
+        enemy = self.make_enemy()
+        self.assertIs(enemy.animation_action, ArcherAnimation.WALK)
+
+        frames = []
+        for _ in range(ARCHER_ANIMATION_FRAMES_PER_ACTION):
+            enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+            frames.append(enemy.animation_frame)
+
+        self.assertEqual(frames, list(range(1, 16)) + [0])
+        self.assertFalse(enemy.facing_left)
+        self.assertGreater(enemy.x, 0.0)
+
+        self.player.x = -1000.0
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+        self.assertTrue(enemy.facing_left)
+        enemy.draw()
+        self.assertEqual(self.sheet.clips[-1][5], "h")
+
+    def test_entering_range_switches_directly_to_attack_charge_frames(self):
+        self.player.x = 300.0
+        enemy = self.make_enemy()
+
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+
+        self.assertIs(enemy.animation_action, ArcherAnimation.ATTACK)
+        self.assertEqual(enemy.animation_frame, 1)
+        self.assertAlmostEqual(enemy.attack_charge, 1.0 / 6.0)
+
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS * 4)
+        self.assertEqual(enemy.animation_frame, 6)
+        self.assertEqual(self._arrow_count(), 0)
+
+    def _arrow_count(self):
+        from arrow import Arrow
+
+        return sum(
+            1
+            for layer in game_world.world
+            for obj in layer
+            if isinstance(obj, Arrow)
+        )
+
+    def test_warning_frame_9_runs_before_the_arrow_and_fire_frames_follow(self):
+        self.player.x = 300.0
+        enemy = self.make_enemy()
+        charge_duration = enemy.attack_interval / enemy.CHARGE_SPEED_MULTIPLIER
+
+        enemy.update(charge_duration)
+
+        self.assertTrue(enemy.is_attack_warning)
+        self.assertIs(enemy.animation_action, ArcherAnimation.ATTACK)
+        self.assertEqual(enemy.animation_frame, ARCHER_ATTACK_WARNING_FRAME)
+        self.assertEqual(self._arrow_count(), 0)
+
+        enemy.update(enemy.WARNING_DURATION_SECONDS)
+
+        self.assertEqual(self._arrow_count(), 1)
+        self.assertIsNotNone(enemy._attack_fire_elapsed)
+        self.assertEqual(
+            enemy.animation_frame,
+            ARCHER_ATTACK_FIRE_FIRST_FRAME,
+        )
+
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+        self.assertEqual(
+            enemy.animation_frame,
+            ARCHER_ATTACK_FIRE_FIRST_FRAME + 1,
+        )
+        for _ in range(ARCHER_ATTACK_FIRE_FRAMES):
+            enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+        self.assertIsNone(enemy._attack_fire_elapsed)
+        self.assertIs(enemy.animation_action, ArcherAnimation.WALK)
+
+    def test_leaving_range_reverses_charge_frames_then_returns_to_walk(self):
+        self.player.x = 300.0
+        enemy = self.make_enemy()
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS * 4)
+        self.assertGreater(enemy.animation_frame, 2)
+
+        self.player.x = 1000.0
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS * 2)
+        reversed_frame = enemy.animation_frame
+        self.assertIs(enemy.animation_action, ArcherAnimation.ATTACK)
+        self.assertLess(reversed_frame, ARCHER_ATTACK_CHARGE_FRAMES - 1)
+
+        for _ in range(4):
+            enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+        self.assertEqual(enemy.attack_charge, 0.0)
+        self.assertIs(enemy.animation_action, ArcherAnimation.WALK)
+
+    def test_hit_plays_once_then_resumes_the_charge_frame(self):
+        self.player.x = 300.0
+        enemy = self.make_enemy()
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS * 3)
+        expected_frame = enemy.animation_frame
+
+        enemy.take_damage(1)
+
+        self.assertIs(enemy.animation_action, ArcherAnimation.HIT)
+        self.assertTrue(enemy.is_bullet_hit_animating)
+        self.assertEqual(enemy._animation_duration, ARCHER_BULLET_HIT_SECONDS)
+        self.assertEqual(enemy.animation_frame, 0)
+
+        enemy.update(ARCHER_BULLET_HIT_SECONDS / 2)
+        self.assertEqual(enemy.animation_frame, 8)
+
+        enemy.update(ARCHER_BULLET_HIT_SECONDS / 2)
+
+        self.assertFalse(enemy.is_bullet_hit_animating)
+        self.assertIs(enemy.animation_action, ArcherAnimation.ATTACK)
+        self.assertEqual(enemy.animation_frame, expected_frame)
+
+    def test_die_plays_for_half_a_second_and_stays_animating_until_finished(self):
+        self.player.x = 300.0
+        enemy = self.make_enemy()
+
+        self.assertTrue(enemy.take_damage(enemy.hp))
+
+        self.assertFalse(enemy.is_alive)
+        self.assertIs(enemy.animation_action, ArcherAnimation.DIE)
+        self.assertTrue(enemy.is_die_animating)
+        self.assertEqual(enemy._animation_duration, ARCHER_DIE_SECONDS)
+
+        enemy.update(ARCHER_DIE_SECONDS / 2)
+        self.assertEqual(enemy.animation_frame, 8)
+        self.assertTrue(enemy.is_die_animating)
+
+        enemy.update(ARCHER_DIE_SECONDS / 2)
+        self.assertEqual(enemy.animation_frame, 15)
+        self.assertFalse(enemy.is_die_animating)
+        self.assertIs(enemy.animation_action, ArcherAnimation.DIE)
+
+    def test_enemy_without_a_sheet_keeps_the_legacy_attack_behavior(self):
+        self.player.x = 300.0
+        enemy = ArcherEnemy(
+            0.0,
+            0.0,
+            image=FakeAssassinImage(),
+            player=self.player,
+            draw_rectangle=lambda *args: None,
+            arrow_image=None,
+        )
+
+        enemy.update(ARCHER_ANIMATION_FRAME_SECONDS)
+
+        self.assertIs(enemy.animation_action, ArcherAnimation.WALK)
+        self.assertEqual(enemy.animation_frame, 0)
+        self.assertFalse(enemy.facing_left)
+        self.assertAlmostEqual(enemy.attack_charge, 1.0 / 6.0)
 
 
 if __name__ == "__main__":

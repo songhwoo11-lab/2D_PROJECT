@@ -85,6 +85,26 @@ EXPLOSIVE_DIE_ANIMATION_SECONDS = (
 )
 LEGACY_EXPLOSION_ANIMATION_SECONDS = 0.8
 
+ARCHER_ANIMATION_FRAME_WIDTH = 128
+ARCHER_ANIMATION_FRAME_HEIGHT = 170
+ARCHER_ANIMATION_COLUMNS = 16
+ARCHER_ANIMATION_FRAMES_PER_ACTION = 16
+ARCHER_ANIMATION_SHEET_HEIGHT = 682
+ARCHER_ANIMATION_FRAME_SECONDS = 0.1
+ARCHER_BULLET_HIT_SECONDS = 0.3
+ARCHER_DIE_SECONDS = 0.5
+# 공격 행은 16프레임이다. 1번 프레임부터 충전(8프레임), 9번 프레임 경고,
+# 10번 프레임부터 화살 발사 후 나머지 프레임을 재생한다.
+ARCHER_ATTACK_CHARGE_FRAMES = 8
+ARCHER_ATTACK_WARNING_FRAME = ARCHER_ATTACK_CHARGE_FRAMES
+ARCHER_ATTACK_FIRE_FIRST_FRAME = ARCHER_ATTACK_WARNING_FRAME + 1
+ARCHER_ATTACK_FIRE_FRAMES = (
+    ARCHER_ANIMATION_FRAMES_PER_ACTION - ARCHER_ATTACK_FIRE_FIRST_FRAME
+)
+ARCHER_ATTACK_FIRE_SECONDS = (
+    ARCHER_ATTACK_FIRE_FRAMES * ARCHER_ANIMATION_FRAME_SECONDS
+)
+
 
 class AssassinAnimation(Enum):
     WALK = 0
@@ -114,6 +134,17 @@ class ExplosiveAnimation(Enum):
     WALK = 0
     BASIC_ATTACK = 1
     BULLET_HIT = 2
+    DIE = 3
+
+    @property
+    def row(self):
+        return self.value
+
+
+class ArcherAnimation(Enum):
+    WALK = 0
+    ATTACK = 1
+    HIT = 2
     DIE = 3
 
     @property
@@ -1053,6 +1084,7 @@ class ArcherEnemy(Enemy):
         player=None,
         draw_rectangle=None,
         arrow_image=None,
+        animation_sheet=None,
     ):
         super().__init__(
             x,
@@ -1066,20 +1098,167 @@ class ArcherEnemy(Enemy):
         self._attack_charge_elapsed = 0.0
         self.attack_warning_remaining = 0.0
         self.arrow_image = arrow_image
+        self.animation_sheet = animation_sheet
+        self.facing_left = False
+        self.animation_action = ArcherAnimation.WALK
+        self.animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = 0.0
+        self._attack_fire_elapsed = None
 
     @property
     def is_attack_warning(self):
         return self.attack_warning_remaining > 0
 
+    @property
+    def _animation_enabled(self):
+        return hasattr(self.animation_sheet, "clip_composite_draw")
+
+    @property
+    def animation_frame_rect(self):
+        sheet_height = getattr(
+            self.animation_sheet,
+            "h",
+            ARCHER_ANIMATION_SHEET_HEIGHT,
+        )
+        if not isinstance(sheet_height, (int, float)):
+            sheet_height = ARCHER_ANIMATION_SHEET_HEIGHT
+        left = self.animation_frame * ARCHER_ANIMATION_FRAME_WIDTH
+        bottom = sheet_height - (
+            self.animation_action.row + 1
+        ) * ARCHER_ANIMATION_FRAME_HEIGHT
+        return (
+            left,
+            bottom,
+            ARCHER_ANIMATION_FRAME_WIDTH,
+            ARCHER_ANIMATION_FRAME_HEIGHT,
+        )
+
+    @property
+    def is_attack_animating(self):
+        return (
+            self._animation_enabled
+            and self.animation_action is ArcherAnimation.ATTACK
+        )
+
+    @property
+    def is_bullet_hit_animating(self):
+        return (
+            self._animation_enabled
+            and self.animation_action is ArcherAnimation.HIT
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_die_animating(self):
+        return (
+            self._animation_enabled
+            and self.animation_action is ArcherAnimation.DIE
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_animation_busy(self):
+        return self.is_bullet_hit_animating or self.is_die_animating
+
+    def take_damage(self, amount, source=None):
+        was_alive = self.is_alive
+        defeated = super().take_damage(amount, source=source)
+        if amount <= 0 or not was_alive:
+            return defeated
+        if defeated:
+            if self._animation_enabled:
+                self._attack_fire_elapsed = None
+                self._set_animation(
+                    ArcherAnimation.DIE,
+                    ARCHER_DIE_SECONDS,
+                )
+            return defeated
+        if self._animation_enabled:
+            self._set_animation(
+                ArcherAnimation.HIT,
+                ARCHER_BULLET_HIT_SECONDS,
+            )
+        return defeated
+
     def update(self, delta_time):
-        if self.player is None or not self.is_alive or self.player.is_defeated:
+        if not self._animation_enabled:
+            self._update_legacy(delta_time)
             return
+        if not self.is_alive:
+            self._advance_fixed_animation(delta_time)
+            return
+        if self.player is None or self.player.is_defeated:
+            self._advance_walk_animation(delta_time)
+            return
+        if self.is_bullet_hit_animating:
+            self._advance_fixed_animation(delta_time)
+            return
+        if self._attack_fire_elapsed is not None:
+            self._advance_fire_animation(delta_time)
+            self._update_facing()
+            return
+
         charge_duration = (
             self.attack_interval / self.CHARGE_SPEED_MULTIPLIER
         )
         distance_x = self.player.x - self.x
         distance_y = self.player.y - self.y
         distance = math.hypot(distance_x, distance_y)
+        if distance > self.stats.attack_range + DISTANCE_EPSILON:
+            if not self.is_attack_warning and self.attack_charge > 0:
+                self._attack_charge_elapsed = max(
+                    0.0,
+                    self._attack_charge_elapsed - delta_time,
+                )
+                self.attack_charge = (
+                    self._attack_charge_elapsed / charge_duration
+                )
+            elif self.is_attack_warning:
+                if self._advance_attack_warning(delta_time):
+                    self._begin_fire_animation()
+            if distance > 0:
+                travel_distance = min(
+                    self.move_speed * delta_time,
+                    distance - self.stats.attack_range,
+                )
+                self.move_towards(
+                    self.player.x,
+                    self.player.y,
+                    travel_distance,
+                )
+            self._update_facing()
+            self._advance_walk_animation(delta_time)
+            self._sync_attack_animation()
+            return
+        if self.is_attack_warning:
+            if self._advance_attack_warning(delta_time):
+                self._begin_fire_animation()
+            self._update_facing()
+            self._sync_attack_animation()
+            return
+        self._attack_charge_elapsed += delta_time
+        self.attack_charge = min(
+            1.0,
+            self._attack_charge_elapsed / charge_duration,
+        )
+        if self._attack_charge_elapsed >= charge_duration:
+            self.attack_charge = 1.0
+            self.attack_warning_remaining = self.WARNING_DURATION_SECONDS
+        self._update_facing()
+        self._sync_attack_animation()
+
+    def _update_legacy(self, delta_time):
+        """시트가 없을 때 사용하는 기존 공격 로직."""
+        if self.player is None or not self.is_alive or self.player.is_defeated:
+            return
+        charge_duration = (
+            self.attack_interval / self.CHARGE_SPEED_MULTIPLIER
+        )
+        self._update_facing()
+        distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
         if distance > self.stats.attack_range + DISTANCE_EPSILON:
             if not self.is_attack_warning and self.attack_charge > 0:
                 self._attack_charge_elapsed = max(
@@ -1114,33 +1293,156 @@ class ArcherEnemy(Enemy):
             self.attack_charge = 1.0
             self.attack_warning_remaining = self.WARNING_DURATION_SECONDS
 
+    def _update_facing(self):
+        if self.player is None:
+            return
+        direction_x = self.player.x - self.x
+        if abs(direction_x) <= DISTANCE_EPSILON:
+            return
+        self.facing_left = direction_x < 0.0
+
     def _advance_attack_warning(self, delta_time):
         self.attack_warning_remaining = max(
             0.0,
             self.attack_warning_remaining - delta_time,
         )
-        if self.attack_warning_remaining <= 0:
-            game_world.add_object(
-                Arrow(
-                    self.x,
-                    self.y,
-                    self.player.x,
-                    self.player.y,
-                    self.arrow_image,
-                    target=self.player,
-                    damage=self.attack_damage,
-                    max_distance=self.ARROW_MAX_DISTANCE,
-                ),
-                depth=2,
+        if self.attack_warning_remaining > 0:
+            return False
+        game_world.add_object(
+            Arrow(
+                self.x,
+                self.y,
+                self.player.x,
+                self.player.y,
+                self.arrow_image,
+                target=self.player,
+                damage=self.attack_damage,
+                max_distance=self.ARROW_MAX_DISTANCE,
+            ),
+            depth=2,
+        )
+        self.attack_charge = 0.0
+        self._attack_charge_elapsed = 0.0
+        return True
+
+    def _set_animation(self, action, duration=0.0):
+        self.animation_action = action
+        self.animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = max(0.0, duration)
+
+    def _switch_action(self, action):
+        if self.animation_action is action:
+            return
+        self.animation_action = action
+        self.animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = 0.0
+
+    def _begin_fire_animation(self):
+        self._attack_fire_elapsed = 0.0
+        self._sync_attack_animation()
+
+    def _sync_attack_animation(self):
+        if self._attack_fire_elapsed is not None:
+            frame = ARCHER_ATTACK_FIRE_FIRST_FRAME + int(
+                self._attack_fire_elapsed / ARCHER_ANIMATION_FRAME_SECONDS + 1e-9
             )
-            self.attack_charge = 0.0
-            self._attack_charge_elapsed = 0.0
+            frame = min(ARCHER_ANIMATION_FRAMES_PER_ACTION - 1, frame)
+            self._switch_action(ArcherAnimation.ATTACK)
+            self.animation_frame = frame
+            return
+        if self.is_attack_warning:
+            self._switch_action(ArcherAnimation.ATTACK)
+            self.animation_frame = ARCHER_ATTACK_WARNING_FRAME
+            return
+        if self.attack_charge > 0:
+            frame = min(
+                ARCHER_ATTACK_CHARGE_FRAMES - 1,
+                int(self.attack_charge * ARCHER_ATTACK_CHARGE_FRAMES + 1e-9),
+            )
+            self._switch_action(ArcherAnimation.ATTACK)
+            self.animation_frame = frame
+            return
+        self._switch_action(ArcherAnimation.WALK)
+
+    def _advance_walk_animation(self, delta_time):
+        if self.animation_action is not ArcherAnimation.WALK:
+            return
+        self._animation_elapsed += delta_time
+        steps = int(
+            self._animation_elapsed / ARCHER_ANIMATION_FRAME_SECONDS + 1e-9
+        )
+        if steps == 0:
+            return
+        self._animation_elapsed -= steps * ARCHER_ANIMATION_FRAME_SECONDS
+        self.animation_frame = (
+            self.animation_frame + steps
+        ) % ARCHER_ANIMATION_FRAMES_PER_ACTION
+
+    def _advance_fixed_animation(self, delta_time):
+        if self._animation_duration <= 0:
+            return
+        self._animation_elapsed = min(
+            self._animation_duration,
+            self._animation_elapsed + delta_time,
+        )
+        frame_seconds = max(
+            1e-9,
+            self._animation_duration / ARCHER_ANIMATION_FRAMES_PER_ACTION,
+        )
+        self.animation_frame = min(
+            ARCHER_ANIMATION_FRAMES_PER_ACTION - 1,
+            int(self._animation_elapsed / frame_seconds + 1e-9),
+        )
+        if self._animation_elapsed >= self._animation_duration:
+            self._finish_animation()
+
+    def _advance_fire_animation(self, delta_time):
+        self._attack_fire_elapsed += delta_time
+        if self._attack_fire_elapsed >= ARCHER_ATTACK_FIRE_SECONDS:
+            self._attack_fire_elapsed = None
+            self._switch_action(ArcherAnimation.WALK)
+            return
+        self._sync_attack_animation()
+
+    def _finish_animation(self):
+        if self.animation_action is ArcherAnimation.DIE:
+            self._animation_duration = 0.0
+            return
+        if self.animation_action is ArcherAnimation.HIT:
+            self._sync_attack_animation()
+            return
+        self._switch_action(ArcherAnimation.WALK)
 
     def draw(self):
-        super().draw()
         if self.draw_rectangle is None:
             raise RuntimeError("ArcherEnemy.draw requires a rectangle drawing function")
         x, y = self._screen_position or (self.x, self.y)
+        if not self._animation_enabled:
+            super().draw()
+        else:
+            size = self.radius * 2
+            texture = getattr(self.animation_sheet, "texture", None)
+            tinted_texture = self._apply_stat_tint(texture=texture)
+            try:
+                left, bottom, width, height = self.animation_frame_rect
+                self.animation_sheet.clip_composite_draw(
+                    left,
+                    bottom,
+                    width,
+                    height,
+                    0.0,
+                    "h" if self.facing_left else "",
+                    x,
+                    y,
+                    size,
+                    size,
+                )
+            finally:
+                self._restore_stat_tint(tinted_texture)
+            if self.is_alive:
+                self.draw_health_bar(x, y)
         bar_width = self.radius * 2
         bar_left = x - self.radius
         bar_bottom = y + self.radius + 18
@@ -1603,6 +1905,7 @@ def create_enemy(
     animation_sheet=None,
     basic_animation_sheet=None,
     explosive_animation_sheet=None,
+    archer_animation_sheet=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -1615,6 +1918,7 @@ def create_enemy(
     }
     if enemy_type is EnemyType.ARCHER:
         kwargs["arrow_image"] = arrow_image
+        kwargs["animation_sheet"] = archer_animation_sheet
     if enemy_type is EnemyType.ASSASSIN:
         kwargs["animation_sheet"] = animation_sheet
     if enemy_type is EnemyType.EXPLOSIVE:

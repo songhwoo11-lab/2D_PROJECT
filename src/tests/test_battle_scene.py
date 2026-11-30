@@ -28,6 +28,7 @@ from enemy import (
     enemy_stat_tint_color,
 )
 from enemy_types import (
+    ARCHER_DIE_SECONDS,
     ASSASSIN_DIE_SECONDS,
     BASIC_ENEMY_REVIVE_HEALTH_RATIO,
     EXPLOSIVE_ATTACK_FRAMES,
@@ -38,6 +39,7 @@ from enemy_types import (
     EXPLOSIVE_DIE_FRAMES,
     EXPLOSIVE_DIE_SECONDS,
     LEGACY_EXPLOSION_ANIMATION_SECONDS,
+    ArcherAnimation,
     ArcherEnemy,
     AssassinEnemy,
     BasicEnemy,
@@ -228,6 +230,7 @@ def make_scene(
     assassin_animation_sheet=None,
     basic_animation_sheet=None,
     explosive_animation_sheet=None,
+    archer_animation_sheet=None,
 ):
     scene = BattleScene(
         Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
@@ -245,6 +248,7 @@ def make_scene(
         assassin_animation_sheet=assassin_animation_sheet,
         basic_animation_sheet=basic_animation_sheet,
         explosive_animation_sheet=explosive_animation_sheet,
+        archer_animation_sheet=archer_animation_sheet,
     )
     scene.wave_director = WaveDirector(
         total_waves=total_waves,
@@ -336,6 +340,61 @@ class BattleSceneWaveTests(unittest.TestCase):
 
         self.assertIs(enemy.animation_sheet, sheet)
         self.assertIs(enemy.draw_circle, scene.enemy_draw_circle)
+
+    def test_archer_animation_sheet_is_passed_to_spawned_archer_enemies(self):
+        sheet = AnimationSheetStub()
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            archer_animation_sheet=sheet,
+        )
+
+        enemy = scene.spawn_enemy(
+            EnemyType.ARCHER,
+            scene.player.x + 400.0,
+            scene.player.y,
+        )
+
+        self.assertIs(enemy.animation_sheet, sheet)
+
+    def test_archer_die_decrements_remaining_count_at_action_start(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            archer_animation_sheet=AnimationSheetStub(),
+        )
+        enemy = scene.spawn_enemy(
+            EnemyType.ARCHER,
+            scene.player.x + 400.0,
+            scene.player.y,
+        )
+        baseline = scene._remaining_enemy_count()
+
+        enemy.take_damage(enemy.hp)
+
+        self.assertIs(enemy.animation_action, ArcherAnimation.DIE)
+        self.assertTrue(enemy.is_die_animating)
+        self.assertEqual(scene._remaining_enemy_count(), baseline - 1)
+
+        scene.update(1.0 / 60.0)
+        self.assertTrue(
+            any(
+                obj is enemy
+                for layer in game_world.world
+                for obj in layer
+            )
+        )
+
+        for _ in range(int((ARCHER_DIE_SECONDS + 0.1) * 60)):
+            scene.update(1.0 / 60.0)
+
+        self.assertFalse(
+            any(
+                obj is enemy
+                for layer in game_world.world
+                for obj in layer
+            )
+        )
 
     def test_explosive_attack_decrements_remaining_count_on_tenth_frame(self):
         scene = make_scene(
