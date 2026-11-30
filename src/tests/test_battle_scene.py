@@ -19,6 +19,7 @@ from battle_scene import BattleResult, BattleScene
 import battle_scene
 from bullet import Bullet
 from enemy import (
+    DAMAGE_SOURCE_EXPLOSION,
     ENEMY_STAT_TINT_COLORS,
     ENEMY_STATS,
     ENEMY_WHITE_TINT,
@@ -32,6 +33,7 @@ from enemy_types import (
     EXPLOSIVE_ATTACK_FRAMES,
     EXPLOSIVE_ATTACK_HIT_FRAME,
     EXPLOSIVE_ATTACK_SECONDS,
+    EXPLOSIVE_DIE_ANIMATION_SECONDS,
     EXPLOSIVE_DIE_EXPLOSION_FRAME,
     EXPLOSIVE_DIE_FRAMES,
     EXPLOSIVE_DIE_SECONDS,
@@ -374,6 +376,37 @@ class BattleSceneWaveTests(unittest.TestCase):
 
         self.assertEqual(scene._remaining_enemy_count(), baseline - 1)
         self.assertTrue(enemy.is_die_animating)
+
+    def test_explosion_kill_also_plays_the_explosive_die_action(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            explosive_animation_sheet=AnimationSheetStub(),
+        )
+        enemy = scene.spawn_enemy(
+            EnemyType.EXPLOSIVE,
+            scene.player.x + 400.0,
+            scene.player.y,
+        )
+        frame_seconds = EXPLOSIVE_DIE_SECONDS / EXPLOSIVE_DIE_FRAMES
+
+        enemy.take_damage(
+            enemy.hp,
+            source=DAMAGE_SOURCE_EXPLOSION,
+        )
+
+        self.assertFalse(enemy.is_alive)
+        self.assertTrue(enemy.is_die_animating)
+        self.assertEqual(enemy._animation_frame, 0)
+
+        enemy.update(frame_seconds * (EXPLOSIVE_DIE_EXPLOSION_FRAME - 1))
+        self.assertEqual(enemy._animation_frame, EXPLOSIVE_DIE_EXPLOSION_FRAME - 1)
+        self.assertTrue(enemy.is_die_animating)
+
+        enemy.update(frame_seconds + 1e-9)
+        self.assertEqual(enemy._animation_frame, EXPLOSIVE_DIE_EXPLOSION_FRAME)
+        self.assertTrue(enemy.is_die_animating)
+        game_world.clear()
 
     def test_clearing_every_enemy_finishes_the_last_wave(self):
         self.scene.update(0.1)
@@ -1581,7 +1614,7 @@ class BattleSceneRewardTests(unittest.TestCase):
         self.assertEqual(len(self.scene.health_pickups), 2)
         self.assertEqual(len(self.scene.pickups), 1)
 
-    def test_explosive_self_destruct_does_not_drop_items(self):
+    def test_explosive_self_destruct_still_drops_items(self):
         self.scene.player.hp = 50
         self.scene.random_source = StubRandom(coin=1, roll=0.0)
         enemy = self.scene._spawn_wave_enemy(
@@ -1590,14 +1623,17 @@ class BattleSceneRewardTests(unittest.TestCase):
             self.scene.player.y,
         )
 
-        self.scene.update(0.0)
-        self.assertTrue(enemy.is_explosion_animating)
-
-        self.scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
+        with mock.patch.object(
+            self.scene,
+            "_drop_health_pickup",
+            wraps=self.scene._drop_health_pickup,
+        ) as drop:
+            self.scene.update(0.0)
+            self.assertTrue(enemy.is_explosion_animating)
+            self.scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertFalse(enemy.is_alive)
-        self.assertEqual(self.scene.health_pickups, [])
-        self.assertEqual(self.scene.pickups, [])
+        drop.assert_called_once()
 
     def test_explosive_killed_by_player_still_drops_items(self):
         self.scene.player.hp = 50
@@ -1613,7 +1649,7 @@ class BattleSceneRewardTests(unittest.TestCase):
 
         self.assertEqual(len(self.scene.health_pickups), 1)
 
-    def test_enemy_killed_by_an_explosion_does_not_drop_items(self):
+    def test_enemy_killed_by_an_explosion_still_drops_items(self):
         self.scene.player.hp = 50
         self.scene.random_source = StubRandom(coin=1, roll=0.0)
         victim = self.scene._spawn_wave_enemy(
@@ -1633,8 +1669,55 @@ class BattleSceneRewardTests(unittest.TestCase):
         self.scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertFalse(victim.is_alive)
-        self.assertEqual(len(self.scene.health_pickups), 1)
+        self.assertEqual(len(self.scene.health_pickups), 2)
+        self.assertTrue(
+            any(
+                pickup.x == victim.x and pickup.y == victim.y
+                for pickup in self.scene.health_pickups
+            )
+        )
         self.assertEqual(self.scene.pickups, [])
+
+    def test_explosive_enemy_killed_by_an_explosion_still_drops_items(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            explosive_animation_sheet=AnimationSheetStub(),
+        )
+        scene.player.hp = 50
+        scene.random_source = StubRandom(coin=1, roll=0.0)
+        victim = scene._spawn_wave_enemy(
+            EnemyType.EXPLOSIVE,
+            scene.player.x + 400,
+            scene.player.y,
+        )
+        victim.hp = 10
+        victim.move_speed = 0.0
+        bomber = scene._spawn_wave_enemy(
+            EnemyType.EXPLOSIVE,
+            victim.x + 10,
+            victim.y,
+        )
+
+        bomber.take_damage(bomber.hp)
+        self.assertTrue(victim.is_alive)
+        for _ in range(150):
+            scene.update(1.0 / 60.0)
+            if not victim.is_alive:
+                self.assertTrue(victim.is_die_animating)
+                break
+
+        self.assertFalse(victim.is_alive)
+        for _ in range(int((EXPLOSIVE_DIE_ANIMATION_SECONDS + 0.1) * 60)):
+            scene.update(1.0 / 60.0)
+
+        self.assertEqual(len(scene.health_pickups), 2)
+        self.assertTrue(
+            any(
+                pickup.x == victim.x and pickup.y == victim.y
+                for pickup in scene.health_pickups
+            )
+        )
 
     def test_walking_over_a_magazine_adds_reserve_ammo(self):
         self.scene.gun.magazine_ammo = 2

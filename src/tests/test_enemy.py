@@ -1218,19 +1218,57 @@ class ExplosiveAnimationTests(unittest.TestCase):
         self.assertEqual(enemy._animation_frame, 3)
         self.assertTrue(enemy.is_attack_animating)
 
-    def test_explosion_source_death_explodes_immediately(self):
+    def test_explosion_source_death_starts_die_animation_and_explodes_on_the_fourteenth_frame(self):
         sheet = FakeAnimationSheet()
-        enemy = self.make_enemy(sheet=sheet)
+        exploded = []
+        enemy = self.make_enemy(sheet=sheet, on_explode=lambda: exploded.append(1))
+        frame_seconds = EXPLOSIVE_DIE_SECONDS / EXPLOSIVE_DIE_FRAMES
 
         with patch("enemy_types.Explosion", FakeExplosion):
             enemy.take_damage(
                 enemy.hp,
                 source=DAMAGE_SOURCE_EXPLOSION,
             )
+            self.assertFalse(enemy.is_alive)
+            self.assertTrue(enemy.is_die_animating)
+            self.assertEqual(enemy._animation_frame, 0)
+            self.assertEqual(FakeExplosion.calls, [])
 
-        self.assertFalse(enemy.is_die_animating)
+            enemy.update(frame_seconds * (EXPLOSIVE_DIE_EXPLOSION_FRAME - 1))
+            self.assertEqual(enemy._animation_frame, EXPLOSIVE_DIE_EXPLOSION_FRAME - 1)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(frame_seconds + 1e-9)
+
+        self.assertEqual(enemy._animation_frame, EXPLOSIVE_DIE_EXPLOSION_FRAME)
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        explosion = FakeExplosion.calls[0]
+        self.assertEqual(explosion.radius, ExplosiveEnemy.DEATH_EXPLOSION_RADIUS)
+        self.assertEqual(explosion.target.value, "enemies")
+        self.assertEqual(explosion.x, 300.0)
+        self.assertEqual(explosion.y, 400.0)
+        self.assertEqual(exploded, [1])
+
+    def test_explosion_source_death_without_a_sheet_waits_for_the_legacy_delay(self):
+        enemy = self.make_enemy()
+
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.take_damage(
+                enemy.hp,
+                source=DAMAGE_SOURCE_EXPLOSION,
+            )
+            self.assertFalse(enemy.is_alive)
+            self.assertTrue(enemy.is_explosion_animating)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(LEGACY_EXPLOSION_ANIMATION_SECONDS / 2)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(LEGACY_EXPLOSION_ANIMATION_SECONDS / 2)
+
         self.assertEqual(len(FakeExplosion.calls), 1)
         self.assertEqual(FakeExplosion.calls[0].target.value, "enemies")
+        self.assertFalse(enemy.is_explosion_animating)
 
 
 class BasicAnimationTests(unittest.TestCase):

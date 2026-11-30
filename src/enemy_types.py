@@ -1311,13 +1311,8 @@ class ExplosiveEnemy(Enemy):
         if amount <= 0 or not was_alive:
             return defeated
         if defeated:
-            if source == DAMAGE_SOURCE_EXPLOSION:
-                self._resolve_explosion(
-                    ExplosionTarget.ENEMIES_ONLY,
-                    self.x,
-                    self.y,
-                )
-                return defeated
+            # 폭발로 죽었을 때도 플레이어에게 죽었을 때와 동일하게 DIE 액션을
+            # 재생하고, 13번째 프레임(레거시에서는 0.8초 후)에 폭발한다.
             self._detonation_origin = (self.x, self.y)
             self._die_explosion_done = False
             if self._animation_enabled:

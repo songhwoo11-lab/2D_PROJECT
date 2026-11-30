@@ -22,7 +22,6 @@ from audio import (
 import battle_record
 from bullet import Bullet
 from enemy import (
-    DAMAGE_SOURCE_EXPLOSION,
     ENEMY_STATS,
     Enemy,
     EnemyType,
@@ -474,8 +473,6 @@ class BattleScene:
 
     def _reward_enemy_defeat(self, enemy):
         self.coins += roll_coin_reward(self.random_source)
-        if getattr(enemy, "last_damage_source", None) == DAMAGE_SOURCE_EXPLOSION:
-            return
         if self._drop_health_pickup(enemy):
             return
         if self._drop_cooling_pickup(enemy):
