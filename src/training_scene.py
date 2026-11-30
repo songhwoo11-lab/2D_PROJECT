@@ -232,6 +232,7 @@ class TrainingScene:
             self.player.x = SCREEN_WIDTH / 2
             self.player.y = SCREEN_HEIGHT / 2
             self.player.set_movement(0, 0)
+            self.player.update_animation(delta_time)
         if self.target is not None:
             self.target.update(delta_time)
 

@@ -8,6 +8,7 @@ from audio import (
 )
 from game_config import SCREEN_HEIGHT, SCREEN_WIDTH, training_coin_reward
 from game_state import GameState
+from player import PlayerAnimation
 from training_scene import (
     EXIT_BUTTON_COLOR,
     EXIT_BUTTON_LABEL,
@@ -81,6 +82,18 @@ class TrainingSceneTests(unittest.TestCase):
     def test_update_and_draw_run_without_error(self):
         self.scene.update(1.0 / 60)
         self.scene.draw(lambda *args: None)
+
+    def test_update_advances_the_player_stand_animation(self):
+        self.scene.player.reset_animation()
+
+        self.scene.update(0.1)
+
+        self.assertIs(self.scene.player.animation_action, PlayerAnimation.STAND)
+        self.assertEqual(self.scene.player.animation_frame, 1)
+
+        self.scene.update(0.1)
+
+        self.assertEqual(self.scene.player.animation_frame, 2)
 
     def test_training_title_is_not_drawn(self):
         self.scene.hud_font = object()
