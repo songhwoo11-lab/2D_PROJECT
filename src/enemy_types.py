@@ -8,7 +8,13 @@ import pico2d
 
 from arrow import Arrow
 import game_world
-from enemy import ENEMY_STATS, DAMAGE_SOURCE_EXPLOSION, Enemy, EnemyType
+from enemy import (
+    ASSASSIN_SPRITE_SCALE,
+    ENEMY_STATS,
+    DAMAGE_SOURCE_EXPLOSION,
+    Enemy,
+    EnemyType,
+)
 from explosion import Explosion, ExplosionTarget
 from game_config import DISTANCE_EPSILON
 
@@ -674,7 +680,7 @@ class AssassinEnemy(Enemy):
             )
 
         x, y = self._screen_position or (self.x, self.y)
-        size = self.radius * 2
+        size = self.radius * 2 * ASSASSIN_SPRITE_SCALE
         tinted_texture = self._apply_stat_tint(texture=texture)
         try:
             if clip_composite_draw is not None:

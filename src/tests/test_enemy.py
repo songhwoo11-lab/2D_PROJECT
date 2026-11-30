@@ -4,6 +4,7 @@ from unittest.mock import call, patch
 import game_world
 from bullet import Bullet
 from enemy import (
+    ASSASSIN_HITBOX_RADIUS,
     DAMAGE_SOURCE_EXPLOSION,
     ENEMY_DEFAULT_RADIUS,
     ENEMY_STAT_TINT_COLORS,
@@ -192,11 +193,12 @@ class EnemyHitboxSizeTests(unittest.TestCase):
 
     def test_other_enemy_hit_boxes_are_unchanged(self):
         self.assertEqual(ENEMY_STATS[EnemyType.TANKER].radius, ENEMY_DEFAULT_RADIUS * 2)
-        for enemy_type in (EnemyType.ASSASSIN, EnemyType.ARCHER):
-            with self.subTest(enemy_type=enemy_type):
-                stats = ENEMY_STATS[enemy_type]
-                self.assertEqual(stats.radius, ENEMY_DEFAULT_RADIUS)
-                self.assertIsNone(stats.hitbox_radius)
+        assassin_stats = ENEMY_STATS[EnemyType.ASSASSIN]
+        self.assertEqual(assassin_stats.radius, ENEMY_DEFAULT_RADIUS)
+        self.assertEqual(assassin_stats.hitbox_radius, ASSASSIN_HITBOX_RADIUS)
+        archer_stats = ENEMY_STATS[EnemyType.ARCHER]
+        self.assertEqual(archer_stats.radius, ENEMY_DEFAULT_RADIUS)
+        self.assertIsNone(archer_stats.hitbox_radius)
 
     def test_enemy_instances_keep_visual_size_but_use_small_hit_box(self):
         for enemy_class in (BasicEnemy, ExplosiveEnemy):

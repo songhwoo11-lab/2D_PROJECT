@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import game_world
-from enemy import EnemyType
+from enemy import ASSASSIN_HITBOX_RADIUS, ASSASSIN_SPRITE_SCALE, EnemyType
 from enemy_types import (
     ASSASSIN_BASIC_ATTACK_HIT_FRAME,
     ASSASSIN_BULLET_HIT_SECONDS,
@@ -224,11 +224,17 @@ class AssassinAnimationTests(unittest.TestCase):
                     "h",
                     100.0,
                     200.0,
-                    self.assassin.radius * 2,
-                    self.assassin.radius * 2,
+                    self.assassin.radius * 2 * ASSASSIN_SPRITE_SCALE,
+                    self.assassin.radius * 2 * ASSASSIN_SPRITE_SCALE,
                 )
             ],
         )
+
+    def test_frames_and_hitbox_are_scaled_by_one_and_a_half(self):
+        self.assertEqual(ASSASSIN_SPRITE_SCALE, 1.2)
+        self.assertEqual(ASSASSIN_HITBOX_RADIUS, 52.5)
+        self.assertEqual(self.assassin.hitbox_radius, 52.5)
+        self.assertEqual(self.assassin.hitbox_radius * 2, 105.0)
 
 
 if __name__ == "__main__":

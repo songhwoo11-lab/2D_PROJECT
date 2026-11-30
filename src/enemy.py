@@ -16,6 +16,8 @@ ENEMY_DEFAULT_RADIUS = 48.0
 # 기본/폭발 적의 히트 판정 지름 80px를 반경으로 환산한 값.
 # 적의 표시 크기/이동 충돌 반경은 ENEMY_DEFAULT_RADIUS를 그대로 사용한다.
 SMALL_ENEMY_HITBOX_RADIUS = 80.0 / 2
+ASSASSIN_SPRITE_SCALE = 1.2
+ASSASSIN_HITBOX_RADIUS = (70.0 / 2) * ASSASSIN_SPRITE_SCALE
 ENEMY_HP_TRAIL_COLOR = (255, 170, 70)
 # 색조가 없는 기본 상태 및 그리기 후 복원 값
 ENEMY_WHITE_TINT = (255, 255, 255)
@@ -94,6 +96,7 @@ ENEMY_STATS = {
         0.5,
         18 * KMH_TO_PIXELS_PER_SECOND,  # 18 km/h
         ENEMY_DEFAULT_RADIUS,
+        hitbox_radius=ASSASSIN_HITBOX_RADIUS,
     ),
     EnemyType.ARCHER: EnemyStats(
         "archer",
