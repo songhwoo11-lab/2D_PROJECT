@@ -30,6 +30,17 @@ BASIC_ENEMY_REVIVE_TYPES = (
     EnemyType.EXPLOSIVE,
 )
 
+BASIC_ANIMATION_FRAME_WIDTH = 128
+BASIC_ANIMATION_FRAME_HEIGHT = 136
+BASIC_ANIMATION_COLUMNS = 16
+BASIC_ANIMATION_FRAMES_PER_ACTION = 16
+BASIC_ANIMATION_SHEET_HEIGHT = 682
+BASIC_ANIMATION_FRAME_SECONDS = 0.1
+BASIC_BASIC_ATTACK_HIT_FRAME = 9
+BASIC_BULLET_HIT_SECONDS = 0.3
+BASIC_DIE_SECONDS = 0.5
+BASIC_GRAVE_SECONDS = 0.5
+
 ASSASSIN_ANIMATION_FRAME_WIDTH = 128
 ASSASSIN_ANIMATION_FRAME_HEIGHT = 136
 ASSASSIN_ANIMATION_COLUMNS = 16
@@ -63,6 +74,18 @@ class AssassinAnimation(Enum):
         return self.value
 
 
+class BasicAnimation(Enum):
+    WALK = 0
+    BASIC_ATTACK = 1
+    BULLET_HIT = 2
+    DIE = 3
+    DIE2 = 4
+
+    @property
+    def row(self):
+        return self.value
+
+
 class BasicEnemy(Enemy):
     def __init__(
         self,
@@ -74,6 +97,7 @@ class BasicEnemy(Enemy):
         grave_image=None,
         revive_random_source=None,
         on_revive=None,
+        animation_sheet=None,
     ):
         super().__init__(
             x,
@@ -99,10 +123,70 @@ class BasicEnemy(Enemy):
         self.on_revive = on_revive
         self.is_reviving = False
         self.revival_remaining = 0.0
+        self.animation_sheet = animation_sheet
+        self.facing_left = False
+        self._animation_action = BasicAnimation.WALK
+        self._animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = 0.0
+        self._basic_attack_hit_done = False
+        self._pending_attack_resume_elapsed = None
 
     @property
     def revive_type(self):
         return self._revive_type
+
+    @property
+    def _animation_enabled(self):
+        return hasattr(self.animation_sheet, "clip_composite_draw")
+
+    @property
+    def animation_frame_rect(self):
+        left = self._animation_frame * BASIC_ANIMATION_FRAME_WIDTH
+        bottom = BASIC_ANIMATION_SHEET_HEIGHT - (
+            self._animation_action.row + 1
+        ) * BASIC_ANIMATION_FRAME_HEIGHT
+        return (
+            left,
+            bottom,
+            BASIC_ANIMATION_FRAME_WIDTH,
+            BASIC_ANIMATION_FRAME_HEIGHT,
+        )
+
+    @property
+    def is_basic_attack_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is BasicAnimation.BASIC_ATTACK
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_bullet_hit_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is BasicAnimation.BULLET_HIT
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_die_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action in (BasicAnimation.DIE, BasicAnimation.DIE2)
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_animation_busy(self):
+        return (
+            self.is_basic_attack_animating
+            or self.is_bullet_hit_animating
+            or self.is_die_animating
+        )
 
     def take_damage(self, amount, source=None):
         # 무덤 상태에서는 히트 판정 자체가 없으므로 추가 피해도 받지 않는다.
@@ -110,23 +194,42 @@ class BasicEnemy(Enemy):
             return False
         was_alive = self.is_alive
         defeated = super().take_damage(amount, source=source)
-        if (
-            was_alive
-            and defeated
-            and self.will_revive
-            and source != DAMAGE_SOURCE_EXPLOSION
-        ):
-            self._begin_revival()
+        if amount <= 0 or not was_alive:
+            return defeated
+        if defeated:
+            if (
+                self.will_revive
+                and source != DAMAGE_SOURCE_EXPLOSION
+            ):
+                self._begin_revival()
+                if self._animation_enabled:
+                    self._set_animation(
+                        BasicAnimation.DIE,
+                        BASIC_DIE_SECONDS,
+                    )
+            elif self._animation_enabled:
+                self._set_animation(
+                    BasicAnimation.DIE2,
+                    BASIC_DIE_SECONDS,
+                )
+            return defeated
+        if not self._animation_enabled:
+            return defeated
+        if self.is_basic_attack_animating:
+            self._pending_attack_resume_elapsed = self._animation_elapsed
+        self._set_animation(
+            BasicAnimation.BULLET_HIT,
+            BASIC_BULLET_HIT_SECONDS,
+        )
         return defeated
 
     def _begin_revival(self):
         self.is_reviving = True
-        self.revival_remaining = BASIC_ENEMY_REVIVE_DELAY_SECONDS
+        self.revival_remaining = BASIC_DIE_SECONDS + BASIC_GRAVE_SECONDS
         if self.grave_image is not None:
             self.image = self.grave_image
 
-    def update(self, delta_time):
-        super().update(delta_time)
+    def _update_revival(self, delta_time):
         if not self.is_reviving:
             return
         self.revival_remaining = max(
@@ -138,16 +241,177 @@ class BasicEnemy(Enemy):
         if self.on_revive is not None:
             self.on_revive(self, self._revive_type)
 
+    def update(self, delta_time):
+        if not self._animation_enabled:
+            super().update(delta_time)
+            self._update_revival(delta_time)
+            return
+        if not self.is_alive:
+            self._advance_animation(delta_time)
+            self._update_revival(delta_time)
+            return
+        if self.player is None or self.player.is_defeated:
+            self._advance_animation(delta_time)
+            return
+        basic_attack_was_animating = self.is_basic_attack_animating
+        self._advance_animation(delta_time)
+        if basic_attack_was_animating and not self.is_animation_busy:
+            return
+        if self.is_animation_busy:
+            return
+        self._update_attack_cooldown(delta_time)
+        touching = self._move_toward_player(delta_time)
+        self._update_facing(self.player.x - self.x)
+        if touching:
+            self._begin_basic_attack(delta_time)
+
+    def _set_animation(self, action, duration=0.0):
+        self._animation_action = action
+        self._animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = max(0.0, duration)
+
+    def _advance_animation(self, delta_time):
+        if self._animation_duration <= 0:
+            self._advance_walk_animation(delta_time)
+            return
+        self._animation_elapsed = min(
+            self._animation_duration,
+            self._animation_elapsed + delta_time,
+        )
+        frame_seconds = max(
+            1e-9,
+            self._animation_duration / BASIC_ANIMATION_FRAMES_PER_ACTION,
+        )
+        self._animation_frame = min(
+            BASIC_ANIMATION_FRAMES_PER_ACTION - 1,
+            int(self._animation_elapsed / frame_seconds + 1e-9),
+        )
+        self._handle_animation_frame()
+        if self._animation_elapsed >= self._animation_duration:
+            self._finish_animation()
+
+    def _advance_walk_animation(self, delta_time):
+        self._animation_elapsed += delta_time
+        steps = int(
+            self._animation_elapsed / BASIC_ANIMATION_FRAME_SECONDS + 1e-9
+        )
+        if steps == 0:
+            return
+        self._animation_elapsed -= steps * BASIC_ANIMATION_FRAME_SECONDS
+        self._animation_frame = (
+            self._animation_frame + steps
+        ) % BASIC_ANIMATION_FRAMES_PER_ACTION
+
+    def _handle_animation_frame(self):
+        if (
+            self._animation_action is BasicAnimation.BASIC_ATTACK
+            and not self._basic_attack_hit_done
+            and self._animation_frame >= BASIC_BASIC_ATTACK_HIT_FRAME
+        ):
+            self._basic_attack_hit_done = True
+            self._apply_melee_damage()
+
+    def _finish_animation(self):
+        finished_action = self._animation_action
+        if finished_action in (BasicAnimation.DIE, BasicAnimation.DIE2):
+            self._animation_duration = 0.0
+            return
+        if (
+            finished_action is BasicAnimation.BULLET_HIT
+            and self._pending_attack_resume_elapsed is not None
+        ):
+            elapsed = self._pending_attack_resume_elapsed
+            self._pending_attack_resume_elapsed = None
+            self._animation_action = BasicAnimation.BASIC_ATTACK
+            self._animation_elapsed = elapsed
+            self._animation_duration = self.attack_interval
+            frame_seconds = max(
+                1e-9,
+                self._animation_duration / BASIC_ANIMATION_FRAMES_PER_ACTION,
+            )
+            self._animation_frame = min(
+                BASIC_ANIMATION_FRAMES_PER_ACTION - 1,
+                int(elapsed / frame_seconds + 1e-9),
+            )
+            return
+        self._set_animation(BasicAnimation.WALK)
+
+    def _begin_basic_attack(self, delta_time):
+        self._update_facing(self.player.x - self.x)
+        self._basic_attack_hit_done = False
+        self._set_animation(
+            BasicAnimation.BASIC_ATTACK,
+            self.attack_interval,
+        )
+        self._advance_animation(delta_time)
+
+    def _apply_melee_damage(self):
+        if self.player is None or self.player.is_defeated:
+            return
+        if not self._is_touching_player():
+            return
+        self.player.take_damage(self.attack_damage)
+        self._attack_cooldown_remaining = self.attack_interval
+
+    def _is_touching_player(self):
+        distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
+        contact_distance = self.radius + self.player.radius
+        return distance <= contact_distance + DISTANCE_EPSILON or distance == 0
+
+    def _update_facing(self, direction_x):
+        if abs(direction_x) <= DISTANCE_EPSILON:
+            return
+        self.facing_left = direction_x < 0.0
+
     def draw(self):
-        if not self.is_reviving:
+        if not self._animation_enabled:
+            if self.is_reviving:
+                if self.grave_image is None:
+                    raise RuntimeError("Reviving BasicEnemy requires a grave image")
+                if self.draw_rectangle is None:
+                    raise RuntimeError(
+                        "BasicEnemy.draw requires a rectangle drawing function"
+                    )
+                x, y = self._screen_position or (self.x, self.y)
+                self.grave_image.draw(x, y, self.radius * 2, self.radius * 2)
+                return
             super().draw()
             return
-        if self.grave_image is None:
-            raise RuntimeError("Reviving BasicEnemy requires a grave image")
-        if self.draw_rectangle is None:
+        if self.is_reviving and not self.is_die_animating:
+            if self.grave_image is None:
+                raise RuntimeError("Reviving BasicEnemy requires a grave image")
+            if self.draw_rectangle is None:
+                raise RuntimeError(
+                    "BasicEnemy.draw requires a rectangle drawing function"
+                )
+            x, y = self._screen_position or (self.x, self.y)
+            self.grave_image.draw(x, y, self.radius * 2, self.radius * 2)
+            return
+        if self.is_alive and self.draw_rectangle is None:
             raise RuntimeError("BasicEnemy.draw requires a rectangle drawing function")
         x, y = self._screen_position or (self.x, self.y)
-        self.grave_image.draw(x, y, self.radius * 2, self.radius * 2)
+        size = self.radius * 2
+        texture = getattr(self.animation_sheet, "texture", None)
+        tinted_texture = self._apply_stat_tint(texture=texture)
+        try:
+            left, bottom, width, height = self.animation_frame_rect
+            self.animation_sheet.clip_composite_draw(
+                left,
+                bottom,
+                width,
+                height,
+                0.0,
+                "h" if self.facing_left else "",
+                x,
+                y,
+                size,
+                size,
+            )
+        finally:
+            self._restore_stat_tint(tinted_texture)
+        if self.is_alive:
+            self.draw_health_bar(x, y)
 
 
 class TankerEnemy(Enemy):
@@ -1101,6 +1365,7 @@ def create_enemy(
     revive_random_source=None,
     on_revive=None,
     animation_sheet=None,
+    basic_animation_sheet=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -1124,4 +1389,5 @@ def create_enemy(
         kwargs["grave_image"] = grave_image
         kwargs["revive_random_source"] = revive_random_source
         kwargs["on_revive"] = on_revive
+        kwargs["animation_sheet"] = basic_animation_sheet
     return enemy_class(x, y, **kwargs)

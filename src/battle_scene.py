@@ -193,6 +193,7 @@ class BattleScene:
         revive_random_source=None,
         audio=None,
         assassin_animation_sheet=None,
+        basic_animation_sheet=None,
     ):
         self.player = player
         self.gun = gun
@@ -208,6 +209,7 @@ class BattleScene:
         self.debug_font = hud_font if debug_font is None else debug_font
         self.enemy_images = dict(enemy_images or {})
         self.assassin_animation_sheet = assassin_animation_sheet
+        self.basic_animation_sheet = basic_animation_sheet
         self.enemy_draw_rectangle = enemy_draw_rectangle
         self.enemy_draw_circle = enemy_draw_circle
         self.arrow_image = arrow_image
@@ -341,6 +343,7 @@ class BattleScene:
             revive_random_source=self.revive_random_source,
             on_revive=self._revive_basic_enemy,
             animation_sheet=self.assassin_animation_sheet,
+            basic_animation_sheet=self.basic_animation_sheet,
         )
         game_world.add_object(enemy, depth=1)
         return enemy

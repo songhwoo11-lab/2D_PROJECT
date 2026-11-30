@@ -17,10 +17,17 @@ from enemy import (
 )
 from enemy_types import (
     ASSASSIN_STRAIGHT_ATTACK_SECONDS,
+    BASIC_ANIMATION_FRAME_HEIGHT,
+    BASIC_ANIMATION_FRAME_WIDTH,
+    BASIC_ANIMATION_SHEET_HEIGHT,
+    BASIC_BASIC_ATTACK_HIT_FRAME,
+    BASIC_BULLET_HIT_SECONDS,
+    BASIC_DIE_SECONDS,
     BASIC_ENEMY_REVIVE_CHANCE,
     BASIC_ENEMY_REVIVE_DELAY_SECONDS,
     BASIC_ENEMY_REVIVE_TYPES,
     AssassinEnemy,
+    BasicAnimation,
     BasicEnemy,
     ExplosiveEnemy,
 )
@@ -29,6 +36,31 @@ from game_config import BULLET_SIZE
 
 class FakeSheet:
     h = 682
+
+
+class FakeAnimationSheet:
+    h = BASIC_ANIMATION_SHEET_HEIGHT
+    texture = "basic-animation-texture"
+
+    def __init__(self):
+        self.clips = []
+
+    def clip_composite_draw(
+        self,
+        left,
+        bottom,
+        width,
+        height,
+        angle,
+        flip,
+        x,
+        y,
+        draw_width,
+        draw_height,
+    ):
+        self.clips.append(
+            (left, bottom, width, height, angle, flip, x, y, draw_width, draw_height)
+        )
 
 
 class FakePlayer:
@@ -1053,6 +1085,197 @@ class ExplosiveEnemyDeathAnimationTests(unittest.TestCase):
         self.assertFalse(enemy.is_explosion_animating)
         self.assertEqual(len(FakeExplosion.calls), 1)
         self.assertEqual(FakeExplosion.calls[0].target.value, "enemies")
+
+
+class BasicAnimationTests(unittest.TestCase):
+    def setUp(self):
+        self.player = FakePlayer()
+        self.sheet = FakeAnimationSheet()
+        self.grave_image = FakeGraveImage()
+        self.revived = []
+        self.enemy = BasicEnemy(
+            0.0,
+            0.0,
+            image=None,
+            player=self.player,
+            draw_rectangle=lambda *args: None,
+            grave_image=self.grave_image,
+            revive_random_source=ReviveRandomStub([0.0, 0.0]),
+            on_revive=lambda enemy, enemy_type: self.revived.append(
+                (enemy, enemy_type)
+            ),
+            animation_sheet=self.sheet,
+        )
+        self.enemy.set_screen_position(300.0, 300.0)
+
+    def move_player_to_contact(self):
+        self.player.x = self.enemy.radius + self.player.radius
+        self.player.y = self.enemy.y
+
+    def test_walk_advances_frames_on_the_configured_interval(self):
+        self.enemy.update(0.1)
+
+        self.assertIs(self.enemy._animation_action, BasicAnimation.WALK)
+        self.assertEqual(self.enemy._animation_frame, 1)
+
+    def test_draw_flips_when_moving_left(self):
+        self.player.x = -200.0
+        self.enemy.update(0.1)
+        self.enemy.draw()
+        self.assertEqual(self.sheet.clips[-1][5], "h")
+
+        self.player.x = 200.0
+        self.enemy.update(0.1)
+        self.enemy.draw()
+        self.assertEqual(self.sheet.clips[-1][5], "")
+
+    def test_action_rows_select_the_configured_clips(self):
+        self.assertEqual(BasicAnimation.WALK.row, 0)
+        self.assertEqual(BasicAnimation.BASIC_ATTACK.row, 1)
+        self.assertEqual(BasicAnimation.BULLET_HIT.row, 2)
+        self.assertEqual(BasicAnimation.DIE.row, 3)
+        self.assertEqual(BasicAnimation.DIE2.row, 4)
+        expected_bottoms = {
+            BasicAnimation.WALK: 546,
+            BasicAnimation.BASIC_ATTACK: 410,
+            BasicAnimation.BULLET_HIT: 274,
+            BasicAnimation.DIE: 138,
+            BasicAnimation.DIE2: 2,
+        }
+        for action, bottom in expected_bottoms.items():
+            self.sheet.clips.clear()
+            self.enemy._animation_action = action
+            self.enemy._animation_frame = 0
+
+            self.enemy.draw()
+
+            clip = self.sheet.clips[-1]
+            self.assertEqual(clip[0], 0)
+            self.assertEqual(clip[1], bottom)
+            self.assertEqual(clip[2], BASIC_ANIMATION_FRAME_WIDTH)
+            self.assertEqual(clip[3], BASIC_ANIMATION_FRAME_HEIGHT)
+
+    def test_basic_attack_damages_on_the_tenth_frame(self):
+        self.move_player_to_contact()
+        self.assertEqual(self.enemy.attack_interval, 0.8)
+        hit_seconds = (
+            self.enemy.attack_interval
+            / 16
+            * BASIC_BASIC_ATTACK_HIT_FRAME
+        )
+
+        self.enemy.update(0.05)
+        self.assertTrue(self.enemy.is_basic_attack_animating)
+        self.assertEqual(self.player.damage_taken, [])
+
+        self.enemy.update(hit_seconds - 0.05 - 0.01)
+        self.assertEqual(self.player.damage_taken, [])
+
+        self.enemy.update(0.02)
+        self.assertEqual(self.player.damage_taken, [self.enemy.attack_damage])
+
+    def test_basic_attack_starts_immediately_at_contact(self):
+        self.player.x = self.enemy.radius + self.player.radius + 10.0
+        self.enemy.update(0.016)
+        self.assertFalse(self.enemy.is_basic_attack_animating)
+
+        self.move_player_to_contact()
+        self.enemy.update(0.016)
+
+        self.assertTrue(self.enemy.is_basic_attack_animating)
+
+    def test_bullet_hit_last_three_tenths_of_a_second(self):
+        self.assertEqual(BASIC_BULLET_HIT_SECONDS, 0.3)
+        self.enemy.take_damage(1)
+
+        self.enemy.update(BASIC_BULLET_HIT_SECONDS - 0.01)
+        self.assertTrue(self.enemy.is_bullet_hit_animating)
+
+        self.enemy.update(0.02)
+        self.assertFalse(self.enemy.is_bullet_hit_animating)
+
+    def test_bullet_hit_interrupts_then_resumes_basic_attack(self):
+        self.move_player_to_contact()
+        self.enemy.update(0.05)
+        self.assertTrue(self.enemy.is_basic_attack_animating)
+
+        self.enemy.take_damage(1)
+        self.assertTrue(self.enemy.is_bullet_hit_animating)
+        self.assertEqual(self.player.damage_taken, [])
+
+        self.enemy.update(BASIC_BULLET_HIT_SECONDS + 0.01)
+        self.assertTrue(self.enemy.is_basic_attack_animating)
+        self.assertEqual(self.player.damage_taken, [])
+
+        self.enemy.update(0.5)
+        self.assertEqual(self.player.damage_taken, [self.enemy.attack_damage])
+
+    def test_player_kill_uses_die_then_grave_then_revive(self):
+        self.enemy.take_damage(self.enemy.hp)
+
+        self.assertTrue(self.enemy.is_reviving)
+        self.assertTrue(self.enemy.is_die_animating)
+        self.sheet.clips.clear()
+        self.enemy.draw()
+        self.assertEqual(
+            self.sheet.clips[-1][1],
+            BASIC_ANIMATION_SHEET_HEIGHT
+            - (BasicAnimation.DIE.row + 1) * BASIC_ANIMATION_FRAME_HEIGHT,
+        )
+        self.assertEqual(self.grave_image.draws, [])
+
+        self.enemy.update(BASIC_DIE_SECONDS - 0.02)
+        self.assertTrue(self.enemy.is_die_animating)
+        self.enemy.update(0.02)
+        self.assertFalse(self.enemy.is_die_animating)
+        self.assertAlmostEqual(
+            self.enemy.revival_remaining,
+            BASIC_ENEMY_REVIVE_DELAY_SECONDS - BASIC_DIE_SECONDS,
+        )
+
+        self.sheet.clips.clear()
+        self.enemy.draw()
+        self.assertEqual(self.sheet.clips, [])
+        self.assertEqual(
+            self.grave_image.draws,
+            [(300.0, 300.0, self.enemy.radius * 2, self.enemy.radius * 2)],
+        )
+
+        self.enemy.update(BASIC_ENEMY_REVIVE_DELAY_SECONDS - BASIC_DIE_SECONDS)
+        self.assertEqual(len(self.revived), 1)
+        self.assertIs(self.revived[0][0], self.enemy)
+
+    def test_explosion_kill_uses_die2_without_a_grave(self):
+        self.enemy.take_damage(
+            self.enemy.hp,
+            source=DAMAGE_SOURCE_EXPLOSION,
+        )
+
+        self.assertFalse(self.enemy.is_reviving)
+        self.assertTrue(self.enemy.is_die_animating)
+        self.assertIs(self.enemy._animation_action, BasicAnimation.DIE2)
+
+        self.enemy.update(BASIC_DIE_SECONDS + 0.01)
+
+        self.assertFalse(self.enemy.is_die_animating)
+        self.assertEqual(self.grave_image.draws, [])
+        self.assertEqual(self.revived, [])
+
+    def test_non_reviving_player_kill_uses_die2(self):
+        enemy = BasicEnemy(
+            0.0,
+            0.0,
+            player=self.player,
+            draw_rectangle=lambda *args: None,
+            revive_random_source=ReviveRandomStub([1.0]),
+            animation_sheet=self.sheet,
+        )
+
+        enemy.take_damage(enemy.hp)
+
+        self.assertFalse(enemy.is_reviving)
+        self.assertTrue(enemy.is_die_animating)
+        self.assertIs(enemy._animation_action, BasicAnimation.DIE2)
 
 
 if __name__ == "__main__":

@@ -470,6 +470,9 @@ class GameApp:
         self.assets["assassin_animation_sheet_image"] = pico2d.load_image(
             str(directory / "assassin_skel_animation_sheet.png")
         )
+        self.assets["basic_animation_sheet_image"] = pico2d.load_image(
+            str(directory / "common_skel_animation_sheet.png")
+        )
         self.audio.set_loader(pico2d.load_music)
         self.audio.set_sound_loader(pico2d.load_wav)
 
@@ -546,6 +549,9 @@ class GameApp:
             audio=self.audio,
             assassin_animation_sheet=self.assets.get(
                 "assassin_animation_sheet_image"
+            ),
+            basic_animation_sheet=self.assets.get(
+                "basic_animation_sheet_image"
             ),
         )
 

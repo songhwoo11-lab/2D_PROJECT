@@ -193,6 +193,7 @@ def make_scene(
     grave_image=None,
     revive_random_source=None,
     assassin_animation_sheet=None,
+    basic_animation_sheet=None,
 ):
     scene = BattleScene(
         Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
@@ -208,6 +209,7 @@ def make_scene(
         revive_random_source=revive_random_source,
         audio=audio,
         assassin_animation_sheet=assassin_animation_sheet,
+        basic_animation_sheet=basic_animation_sheet,
     )
     scene.wave_director = WaveDirector(
         total_waves=total_waves,
@@ -274,6 +276,14 @@ class BattleSceneWaveTests(unittest.TestCase):
 
         self.assertEqual(self.scene.spawn_warnings, [])
         self.assertEqual(len(alive_enemies()), 10)
+
+    def test_basic_animation_sheet_is_passed_to_spawned_basic_enemies(self):
+        sheet = FakeSheet()
+        scene = make_scene(total_waves=1, spawn_rate=1000, basic_animation_sheet=sheet)
+
+        enemy = scene.spawn_enemy(EnemyType.BASIC, 100.0, 100.0)
+
+        self.assertIs(enemy.animation_sheet, sheet)
 
     def test_clearing_every_enemy_finishes_the_last_wave(self):
         self.scene.update(0.1)
