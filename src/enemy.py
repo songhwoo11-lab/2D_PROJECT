@@ -167,12 +167,13 @@ class Enemy:
         """Return the sprite tint for the currently applied stat multiplier."""
         return enemy_stat_tint_color(self.stat_multiplier)
 
-    def _apply_stat_tint(self, tint=None):
+    def _apply_stat_tint(self, tint=None, texture=None):
         """Tint the enemy sprite and return the texture to restore afterwards."""
         tint = self.stat_tint_color() if tint is None else tint
         if tint == ENEMY_WHITE_TINT:
             return None
-        texture = getattr(self.image, "texture", None)
+        if texture is None:
+            texture = getattr(self.image, "texture", None)
         if texture is None:
             return None
         pico2d.SDL_SetTextureColorMod(texture, *tint)

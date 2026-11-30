@@ -467,6 +467,9 @@ class GameApp:
             ),
             EnemyType.ARCHER: pico2d.load_image(str(directory / "bow_skel.png")),
         }
+        self.assets["assassin_animation_sheet_image"] = pico2d.load_image(
+            str(directory / "assassin_skel_animation_sheet.png")
+        )
         self.audio.set_loader(pico2d.load_music)
         self.audio.set_sound_loader(pico2d.load_wav)
 
@@ -541,6 +544,9 @@ class GameApp:
             wave_spawn_rate=development_spawn_rate(),
             difficulty=self.state.difficulty,
             audio=self.audio,
+            assassin_animation_sheet=self.assets.get(
+                "assassin_animation_sheet_image"
+            ),
         )
 
     def switch_scene(self, kind, portal_transition=False):

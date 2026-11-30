@@ -15,6 +15,7 @@ from enemy import (
     enemy_stat_tint_color,
 )
 from enemy_types import (
+    ASSASSIN_STRAIGHT_ATTACK_SECONDS,
     BASIC_ENEMY_REVIVE_CHANCE,
     BASIC_ENEMY_REVIVE_DELAY_SECONDS,
     BASIC_ENEMY_REVIVE_TYPES,
@@ -23,6 +24,10 @@ from enemy_types import (
     ExplosiveEnemy,
 )
 from game_config import BULLET_SIZE
+
+
+class FakeSheet:
+    h = 682
 
 
 class FakePlayer:
@@ -442,7 +447,9 @@ class BasicEnemyRevivalTests(unittest.TestCase):
 class AssassinStealthTests(unittest.TestCase):
     def setUp(self):
         self.player = FakePlayer()
-        self.assassin = AssassinEnemy(0, 0, player=self.player)
+        self.assassin = AssassinEnemy(
+            0, 0, player=self.player, animation_sheet=FakeSheet()
+        )
 
     def test_reveal_range_is_extended_by_fifty(self):
         self.assertEqual(AssassinEnemy.FADE_DISTANCE, 350.0)
@@ -499,7 +506,9 @@ class AssassinStealthTests(unittest.TestCase):
 class AssassinAttackTests(unittest.TestCase):
     def setUp(self):
         self.player = FakePlayer()
-        self.assassin = AssassinEnemy(0, 0, player=self.player)
+        self.assassin = AssassinEnemy(
+            0, 0, player=self.player, animation_sheet=FakeSheet()
+        )
 
     def test_strike_width_is_five_pixels_and_length_is_unchanged(self):
         self.assertEqual(self.assassin.STRIKE_WIDTH, 5.0)
@@ -548,7 +557,7 @@ class AssassinAttackTests(unittest.TestCase):
         self.player.x = self.assassin.FADE_DISTANCE - 50.0
         self.assassin.take_damage(1)
 
-        self.assassin.update(0.05)
+        self.assassin.update(0.55)
 
         self.assertTrue(self.assassin.is_preparing_attack)
 
@@ -660,6 +669,7 @@ class AssassinAttackTests(unittest.TestCase):
         self.player.x = self.assassin.radius + self.player.radius
 
         self.assassin.update(0.05)
+        self.assassin.update(1.0)
 
         self.assertEqual(self.player.damage_taken, [self.assassin.attack_damage])
         self.assertFalse(self.assassin.is_preparing_attack)
@@ -684,6 +694,8 @@ class AssassinAttackTests(unittest.TestCase):
             self.assassin.update(1.0)
             self.assertEqual(len(self.player.damage_taken), 1)
 
+            self.assassin.move_speed = 0.0
+            self.assassin.update(ASSASSIN_STRAIGHT_ATTACK_SECONDS)
             self.assassin.update(0.1)
             self.assertFalse(self.assassin.is_preparing_attack)
 

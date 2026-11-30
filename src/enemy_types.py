@@ -2,6 +2,7 @@
 
 import math
 import random
+from enum import Enum
 
 import pico2d
 
@@ -22,6 +23,38 @@ BASIC_ENEMY_REVIVE_TYPES = (
     EnemyType.TANKER,
     EnemyType.EXPLOSIVE,
 )
+
+ASSASSIN_ANIMATION_FRAME_WIDTH = 128
+ASSASSIN_ANIMATION_FRAME_HEIGHT = 136
+ASSASSIN_ANIMATION_COLUMNS = 16
+ASSASSIN_ANIMATION_FRAMES_PER_ACTION = 16
+ASSASSIN_ANIMATION_SHEET_HEIGHT = 682
+ASSASSIN_ANIMATION_FRAME_SECONDS = 0.1
+ASSASSIN_BASIC_ATTACK_SECONDS = 1.6
+ASSASSIN_BASIC_ATTACK_HIT_FRAME = 7
+ASSASSIN_BULLET_HIT_SECONDS = 0.3
+ASSASSIN_STRAIGHT_ATTACK_FIRE_FRAME = 6
+ASSASSIN_STRAIGHT_ATTACK_FIRE_SECONDS = 0.8
+ASSASSIN_STRAIGHT_ATTACK_FRAME_SECONDS = (
+    ASSASSIN_STRAIGHT_ATTACK_FIRE_SECONDS / (ASSASSIN_STRAIGHT_ATTACK_FIRE_FRAME + 1)
+)
+ASSASSIN_STRAIGHT_ATTACK_SECONDS = (
+    ASSASSIN_STRAIGHT_ATTACK_FRAME_SECONDS
+    * ASSASSIN_ANIMATION_FRAMES_PER_ACTION
+)
+ASSASSIN_DIE_SECONDS = 0.5
+
+
+class AssassinAnimation(Enum):
+    WALK = 0
+    BASIC_ATTACK = 1
+    BULLET_HIT = 2
+    STRAIGHT_ATTACK = 3
+    DIE = 4
+
+    @property
+    def row(self):
+        return self.value
 
 
 class BasicEnemy(Enemy):
@@ -138,8 +171,18 @@ class AssassinEnemy(Enemy):
     STRAIGHT_ATTACK_INTERVAL_MAX_SECONDS = 2.5
     STRIKE_VISIBLE_SECONDS = 0.2
     STRIKE_WIDTH = 5.0
+    BASIC_ATTACK_HIT_FRAME = ASSASSIN_BASIC_ATTACK_HIT_FRAME
+    STRAIGHT_ATTACK_FIRE_FRAME = ASSASSIN_STRAIGHT_ATTACK_FIRE_FRAME
 
-    def __init__(self, x, y, image=None, player=None, draw_rectangle=None):
+    def __init__(
+        self,
+        x,
+        y,
+        image=None,
+        player=None,
+        draw_rectangle=None,
+        animation_sheet=None,
+    ):
         super().__init__(
             x,
             y,
@@ -151,12 +194,19 @@ class AssassinEnemy(Enemy):
         # 암살자는 다른 적과 충돌하지 않고, 다른 적도 암살자를 피하지 않는다.
         self._uses_spatial_collision = False
         self._checks_enemy_collisions = False
+        self.animation_sheet = animation_sheet
         self._hit_flash_remaining = 0.0
         self._attack_prepare_remaining = 0.0
         self._attack_direction = (1.0, 0.0)
         self._strike_remaining = 0.0
         self._strike_origin = (self.x, self.y)
         self._strike_direction = self._attack_direction
+        self.facing_left = False
+        self._pending_bullet_hit = False
+        self._pending_straight_resume_elapsed = None
+        self._basic_attack_hit_done = False
+        self._straight_attack_fired = False
+        self.reset_animation()
 
     @property
     def distance_to_player(self):
@@ -165,13 +215,85 @@ class AssassinEnemy(Enemy):
         return math.hypot(self.player.x - self.x, self.player.y - self.y)
 
     @property
+    def animation_frame_rect(self):
+        left = self.animation_frame * ASSASSIN_ANIMATION_FRAME_WIDTH
+        sheet_height = getattr(
+            self.animation_sheet,
+            "h",
+            ASSASSIN_ANIMATION_SHEET_HEIGHT,
+        )
+        if not isinstance(sheet_height, (int, float)):
+            sheet_height = ASSASSIN_ANIMATION_SHEET_HEIGHT
+        bottom = sheet_height - (
+            self.animation_action.row + 1
+        ) * ASSASSIN_ANIMATION_FRAME_HEIGHT
+        return (
+            left,
+            bottom,
+            ASSASSIN_ANIMATION_FRAME_WIDTH,
+            ASSASSIN_ANIMATION_FRAME_HEIGHT,
+        )
+
+    @property
+    def is_basic_attack_animating(self):
+        return (
+            self.animation_action is AssassinAnimation.BASIC_ATTACK
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_bullet_hit_animating(self):
+        return (
+            self.animation_action is AssassinAnimation.BULLET_HIT
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_straight_attack_animating(self):
+        return (
+            self.animation_action is AssassinAnimation.STRAIGHT_ATTACK
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_die_animating(self):
+        return (
+            self.animation_action is AssassinAnimation.DIE
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_animation_busy(self):
+        return (
+            self.is_basic_attack_animating
+            or self.is_bullet_hit_animating
+            or self.is_straight_attack_animating
+            or self.is_die_animating
+        )
+
+    @property
     def is_attack_visible(self):
-        return self.is_preparing_attack or self.is_strike_visible
+        return (
+            self.is_preparing_attack
+            or self.is_strike_visible
+            or self.is_basic_attack_animating
+            or self.is_straight_attack_animating
+        )
 
     @property
     def opacity_alpha(self):
-        # 체력바가 보이거나 직선 공격 중에는 암살자도 완전히 드러낸다.
-        if self.is_attack_visible or self._hit_flash_remaining > 0 or self.health_bar_alpha > 0:
+        # 체력바가 보이거나 공격/피격/죽음 연출 중에는 암살자도 완전히 드러낸다.
+        if (
+            self.is_attack_visible
+            or self.is_bullet_hit_animating
+            or self.is_die_animating
+            or self._hit_flash_remaining > 0
+            or self.health_bar_alpha > 0
+        ):
             return 255
         opacity = min(
             max(1.0 - self.distance_to_player / self.FADE_DISTANCE, 0.0),
@@ -183,6 +305,7 @@ class AssassinEnemy(Enemy):
     def health_bar_alpha(self):
         if (
             self.is_attack_visible
+            or self.is_die_animating
             or self.distance_to_player <= self.HEALTH_BAR_DISTANCE
             or self._hit_flash_remaining > 0
         ):
@@ -192,9 +315,33 @@ class AssassinEnemy(Enemy):
     def take_damage(self, amount, source=None):
         was_alive = self.is_alive
         defeated = super().take_damage(amount, source=source)
-        if amount > 0 and was_alive:
-            self._hit_flash_remaining = self.HIT_FLASH_DURATION_SECONDS
-        return defeated
+        if amount <= 0 or not was_alive:
+            return defeated
+        self._hit_flash_remaining = self.HIT_FLASH_DURATION_SECONDS
+        if defeated:
+            self._pending_bullet_hit = False
+            self._pending_straight_resume_elapsed = None
+            self._basic_attack_hit_done = True
+            self._straight_attack_fired = True
+            self._set_animation(AssassinAnimation.DIE, ASSASSIN_DIE_SECONDS)
+            return True
+        if self.is_basic_attack_animating or self.is_straight_attack_animating:
+            interrupted_elapsed = self._animation_elapsed
+            was_straight = self.is_straight_attack_animating
+            will_resume_straight = was_straight and not self._straight_attack_fired
+            self._pending_bullet_hit = False
+            self._pending_straight_resume_elapsed = (
+                interrupted_elapsed if will_resume_straight else None
+            )
+            if self.is_basic_attack_animating:
+                self._basic_attack_hit_done = True
+            self._set_animation(
+                AssassinAnimation.BULLET_HIT,
+                ASSASSIN_BULLET_HIT_SECONDS,
+            )
+            return False
+        self._set_animation(AssassinAnimation.BULLET_HIT, ASSASSIN_BULLET_HIT_SECONDS)
+        return False
 
     @property
     def is_fully_visible(self):
@@ -236,28 +383,166 @@ class AssassinEnemy(Enemy):
             0.0,
             self._hit_flash_remaining - delta_time,
         )
+        if (
+            self.player is not None
+            and self.is_alive
+            and not self.player.is_defeated
+        ):
+            if not self.is_animation_busy:
+                self._update_attack_cooldown(delta_time)
+            self._strike_remaining = max(0.0, self._strike_remaining - delta_time)
+        self._advance_animation(delta_time)
         if self.player is None or not self.is_alive or self.player.is_defeated:
             return
-        self._update_attack_cooldown(delta_time)
-        self._strike_remaining = max(0.0, self._strike_remaining - delta_time)
 
         if self.is_preparing_attack:
             self._advance_attack_preparation(delta_time)
             return
 
+        if self.is_animation_busy:
+            return
+
         if self._is_touching_player():
             self.velocity_x = 0.0
             self.velocity_y = 0.0
-            self._attack_if_ready()
+            self._begin_basic_attack(delta_time)
             return
 
         if self.can_start_straight_attack and self._attack_cooldown_remaining <= 0:
-            self.velocity_x = 0.0
-            self.velocity_y = 0.0
-            self._attack_prepare_remaining = self.PREPARE_DURATION_SECONDS
-            self._advance_attack_preparation(delta_time)
+            self._begin_straight_attack(delta_time)
             return
         self._move_toward_player(delta_time)
+        if math.hypot(self.velocity_x, self.velocity_y) > 0:
+            self._update_facing(self.velocity_x, self.velocity_y)
+
+    def reset_animation(self):
+        self.animation_action = AssassinAnimation.WALK
+        self.animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = 0.0
+        self._pending_bullet_hit = False
+        self._basic_attack_hit_done = False
+        self._straight_attack_fired = False
+
+    def _set_animation(self, action, duration=0.0):
+        self.animation_action = action
+        self.animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = max(0.0, duration)
+
+    def _advance_animation(self, delta_time):
+        if self._animation_duration <= 0:
+            self._advance_walk_animation(delta_time)
+            return
+        self._animation_elapsed = min(
+            self._animation_duration,
+            self._animation_elapsed + delta_time,
+        )
+        frame_seconds = max(
+            1e-9,
+            self._animation_duration / ASSASSIN_ANIMATION_FRAMES_PER_ACTION,
+        )
+        self.animation_frame = min(
+            ASSASSIN_ANIMATION_FRAMES_PER_ACTION - 1,
+            int(self._animation_elapsed / frame_seconds + 1e-9),
+        )
+        self._handle_animation_frame()
+        if self._animation_elapsed >= self._animation_duration:
+            self._finish_animation()
+
+    def _advance_walk_animation(self, delta_time):
+        self._animation_elapsed += delta_time
+        steps = int(
+            self._animation_elapsed / ASSASSIN_ANIMATION_FRAME_SECONDS + 1e-9
+        )
+        if steps == 0:
+            return
+        self._animation_elapsed -= steps * ASSASSIN_ANIMATION_FRAME_SECONDS
+        self.animation_frame = (
+            self.animation_frame + steps
+        ) % ASSASSIN_ANIMATION_FRAMES_PER_ACTION
+
+    def _handle_animation_frame(self):
+        if (
+            self.animation_action is AssassinAnimation.BASIC_ATTACK
+            and not self._basic_attack_hit_done
+            and self.animation_frame >= self.BASIC_ATTACK_HIT_FRAME
+        ):
+            self._basic_attack_hit_done = True
+            self._apply_melee_damage()
+            return
+        if (
+            self.animation_action is AssassinAnimation.STRAIGHT_ATTACK
+            and not self._straight_attack_fired
+            and self.animation_frame >= self.STRAIGHT_ATTACK_FIRE_FRAME
+            and self._attack_prepare_remaining <= 0
+        ):
+            self._fire_strike()
+
+    def _finish_animation(self):
+        finished_action = self.animation_action
+        if finished_action is AssassinAnimation.DIE:
+            self._animation_duration = 0.0
+            return
+        if (
+            finished_action is AssassinAnimation.BULLET_HIT
+            and self._pending_straight_resume_elapsed is not None
+        ):
+            elapsed = self._pending_straight_resume_elapsed
+            self._pending_straight_resume_elapsed = None
+            self.animation_action = AssassinAnimation.STRAIGHT_ATTACK
+            self.animation_frame = min(
+                ASSASSIN_ANIMATION_FRAMES_PER_ACTION - 1,
+                int(elapsed / ASSASSIN_ANIMATION_FRAME_SECONDS + 1e-9),
+            )
+            self._animation_elapsed = elapsed
+            self._animation_duration = ASSASSIN_STRAIGHT_ATTACK_SECONDS
+            return
+        if self._pending_bullet_hit:
+            self._pending_bullet_hit = False
+            self._set_animation(
+                AssassinAnimation.BULLET_HIT,
+                ASSASSIN_BULLET_HIT_SECONDS,
+            )
+            return
+        self._set_animation(AssassinAnimation.WALK)
+
+    def _update_facing(self, direction_x, direction_y):
+        if abs(direction_x) <= DISTANCE_EPSILON:
+            return
+        self.facing_left = direction_x < 0.0
+
+    def _begin_basic_attack(self, delta_time):
+        self._aim_at_player()
+        self._basic_attack_hit_done = False
+        self._set_animation(
+            AssassinAnimation.BASIC_ATTACK,
+            ASSASSIN_BASIC_ATTACK_SECONDS,
+        )
+        self._advance_animation(delta_time)
+
+    def _apply_melee_damage(self):
+        if self.player is None or self.player.is_defeated:
+            return
+        if self._attack_cooldown_remaining > 0:
+            return
+        if not self._is_touching_player():
+            return
+        self.player.take_damage(self.attack_damage)
+        self._attack_cooldown_remaining = self.attack_interval
+
+    def _begin_straight_attack(self, delta_time):
+        self.velocity_x = 0.0
+        self.velocity_y = 0.0
+        self._aim_at_player()
+        self._attack_prepare_remaining = self.PREPARE_DURATION_SECONDS
+        self._straight_attack_fired = False
+        self._set_animation(
+            AssassinAnimation.STRAIGHT_ATTACK,
+            ASSASSIN_STRAIGHT_ATTACK_SECONDS,
+        )
+        self._advance_attack_preparation(delta_time)
+        self._advance_animation(delta_time)
 
     def _is_touching_player(self):
         distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
@@ -272,7 +557,11 @@ class AssassinEnemy(Enemy):
             0.0,
             self._attack_prepare_remaining - delta_time,
         )
-        if self._attack_prepare_remaining <= 0:
+        if (
+            self._attack_prepare_remaining <= 0
+            and self.animation_action is AssassinAnimation.STRAIGHT_ATTACK
+            and self.animation_frame >= self.STRAIGHT_ATTACK_FIRE_FRAME
+        ):
             self._fire_strike()
 
     def _aim_at_player(self):
@@ -282,6 +571,7 @@ class AssassinEnemy(Enemy):
         if distance <= 0:
             return
         self._attack_direction = (direction_x / distance, direction_y / distance)
+        self._update_facing(direction_x, direction_y)
 
     def _strike_end(self):
         origin_x, origin_y = self._strike_origin
@@ -292,6 +582,9 @@ class AssassinEnemy(Enemy):
         )
 
     def _fire_strike(self):
+        if self._straight_attack_fired:
+            return
+        self._straight_attack_fired = True
         self._strike_origin = (self.x, self.y)
         self._strike_direction = self._attack_direction
         self._strike_remaining = self.STRIKE_VISIBLE_SECONDS
@@ -344,7 +637,13 @@ class AssassinEnemy(Enemy):
             )
 
     def draw(self):
-        if self.image is None:
+        clip_composite_draw = getattr(
+            self.animation_sheet,
+            "clip_composite_draw",
+            None,
+        )
+        source = self.animation_sheet if clip_composite_draw is not None else self.image
+        if source is None:
             raise RuntimeError("AssassinEnemy.draw requires a loaded enemy image")
         if self.draw_rectangle is None:
             raise RuntimeError(
@@ -355,7 +654,9 @@ class AssassinEnemy(Enemy):
         if alpha == 0:
             return
 
-        texture = self.image.texture
+        texture = getattr(source, "texture", None)
+        if texture is None:
+            raise RuntimeError("AssassinEnemy.draw requires a texture")
         if pico2d.SDL_SetTextureBlendMode(
             texture,
             pico2d.SDL_BLENDMODE_BLEND,
@@ -373,9 +674,25 @@ class AssassinEnemy(Enemy):
             )
 
         x, y = self._screen_position or (self.x, self.y)
-        tinted_texture = self._apply_stat_tint()
+        size = self.radius * 2
+        tinted_texture = self._apply_stat_tint(texture=texture)
         try:
-            self.image.draw(x, y, self.radius * 2, self.radius * 2)
+            if clip_composite_draw is not None:
+                left, bottom, width, height = self.animation_frame_rect
+                clip_composite_draw(
+                    left,
+                    bottom,
+                    width,
+                    height,
+                    0.0,
+                    "h" if self.facing_left else "",
+                    x,
+                    y,
+                    size,
+                    size,
+                )
+            else:
+                source.draw(x, y, size, size)
         finally:
             self._restore_stat_tint(tinted_texture)
             if pico2d.SDL_SetTextureAlphaMod(texture, 255) != 0:
@@ -766,6 +1083,7 @@ def create_enemy(
     grave_image=None,
     revive_random_source=None,
     on_revive=None,
+    animation_sheet=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -778,6 +1096,8 @@ def create_enemy(
     }
     if enemy_type is EnemyType.ARCHER:
         kwargs["arrow_image"] = arrow_image
+    if enemy_type is EnemyType.ASSASSIN:
+        kwargs["animation_sheet"] = animation_sheet
     if enemy_type is EnemyType.EXPLOSIVE:
         if on_explode is not None:
             kwargs["on_explode"] = on_explode

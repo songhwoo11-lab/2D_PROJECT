@@ -27,6 +27,7 @@ from enemy import (
     enemy_stat_tint_color,
 )
 from enemy_types import (
+    ASSASSIN_DIE_SECONDS,
     BASIC_ENEMY_REVIVE_HEALTH_RATIO,
     ArcherEnemy,
     AssassinEnemy,
@@ -156,6 +157,10 @@ class StubRandom:
         return self.roll * (maximum - minimum) + minimum
 
 
+class FakeSheet:
+    h = 682
+
+
 class ReviveRandomStub:
     def __init__(self, rolls):
         self.rolls = list(rolls)
@@ -187,6 +192,7 @@ def make_scene(
     difficulty=None,
     grave_image=None,
     revive_random_source=None,
+    assassin_animation_sheet=None,
 ):
     scene = BattleScene(
         Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
@@ -201,6 +207,7 @@ def make_scene(
         grave_image=grave_image,
         revive_random_source=revive_random_source,
         audio=audio,
+        assassin_animation_sheet=assassin_animation_sheet,
     )
     scene.wave_director = WaveDirector(
         total_waves=total_waves,
@@ -279,6 +286,69 @@ class BattleSceneWaveTests(unittest.TestCase):
         self.assertEqual(alive_enemies(), [])
         self.assertTrue(self.scene.waves_cleared)
         self.assertEqual(self.scene.wave_banner_text, "ALL WAVES CLEARED")
+
+    def test_defeated_assassin_reduces_remaining_enemy_count_immediately(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            assassin_animation_sheet=FakeSheet(),
+        )
+        scene.wave_director._queue.clear()
+        enemy = scene._spawn_wave_enemy(
+            EnemyType.ASSASSIN,
+            scene.player.x + 300,
+            scene.player.y,
+        )
+        remaining_before = scene._remaining_enemy_count()
+        enemy.take_damage(enemy.hp)
+
+        scene.update(0.0)
+
+        self.assertEqual(scene._remaining_enemy_count(), remaining_before - 1)
+        self.assertIn(
+            enemy,
+            [obj for layer in game_world.world for obj in layer],
+        )
+        self.assertTrue(enemy.is_die_animating)
+        self.assertTrue(scene.waves_cleared)
+        scene.close()
+
+    def test_death_animation_holds_defeated_assassin_until_it_finishes(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            assassin_animation_sheet=FakeSheet(),
+        )
+        scene.wave_director._queue.clear()
+        enemy = scene._spawn_wave_enemy(
+            EnemyType.ASSASSIN,
+            scene.player.x + 300,
+            scene.player.y,
+        )
+        scene._spawn_wave_enemy(
+            EnemyType.BASIC,
+            scene.player.x + 600,
+            scene.player.y,
+        )
+        enemy.take_damage(enemy.hp)
+
+        scene.update(0.0)
+
+        self.assertIn(
+            enemy,
+            [obj for layer in game_world.world for obj in layer],
+        )
+        self.assertTrue(enemy.is_die_animating)
+        self.assertFalse(scene.waves_cleared)
+
+        scene.update(ASSASSIN_DIE_SECONDS)
+
+        self.assertNotIn(
+            enemy,
+            [obj for layer in game_world.world for obj in layer],
+        )
+        self.assertFalse(scene.waves_cleared)
+        scene.close()
 
     def test_clearing_a_wave_advances_to_the_next_wave(self):
         scene = make_scene(total_waves=2, spawn_rate=1000)
