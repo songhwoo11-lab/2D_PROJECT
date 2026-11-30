@@ -36,7 +36,7 @@ ASSASSIN_ANIMATION_COLUMNS = 16
 ASSASSIN_ANIMATION_FRAMES_PER_ACTION = 16
 ASSASSIN_ANIMATION_SHEET_HEIGHT = 682
 ASSASSIN_ANIMATION_FRAME_SECONDS = 0.1
-ASSASSIN_BASIC_ATTACK_SECONDS = 1.6
+ASSASSIN_BASIC_ATTACK_SECONDS = 0.5
 ASSASSIN_BASIC_ATTACK_HIT_FRAME = 7
 ASSASSIN_BULLET_HIT_SECONDS = 0.3
 ASSASSIN_STRAIGHT_ATTACK_FIRE_FRAME = 6
@@ -177,6 +177,7 @@ class AssassinEnemy(Enemy):
     STRAIGHT_ATTACK_INTERVAL_MAX_SECONDS = 2.5
     STRIKE_VISIBLE_SECONDS = 0.2
     STRIKE_WIDTH = 5.0
+    BASIC_ATTACK_HIT_RANGE_BONUS = 150.0
     BASIC_ATTACK_HIT_FRAME = ASSASSIN_BASIC_ATTACK_HIT_FRAME
     STRAIGHT_ATTACK_FIRE_FRAME = ASSASSIN_STRAIGHT_ATTACK_FIRE_FRAME
 
@@ -397,8 +398,11 @@ class AssassinEnemy(Enemy):
             if not self.is_animation_busy:
                 self._update_attack_cooldown(delta_time)
             self._strike_remaining = max(0.0, self._strike_remaining - delta_time)
+        basic_attack_was_animating = self.is_basic_attack_animating
         self._advance_animation(delta_time)
         if self.player is None or not self.is_alive or self.player.is_defeated:
+            return
+        if basic_attack_was_animating and not self.is_animation_busy:
             return
 
         if self.is_preparing_attack:
@@ -530,9 +534,7 @@ class AssassinEnemy(Enemy):
     def _apply_melee_damage(self):
         if self.player is None or self.player.is_defeated:
             return
-        if self._attack_cooldown_remaining > 0:
-            return
-        if not self._is_touching_player():
+        if not self._is_in_basic_attack_hit_range():
             return
         self.player.take_damage(self.attack_damage)
         self._attack_cooldown_remaining = self.attack_interval
@@ -554,6 +556,15 @@ class AssassinEnemy(Enemy):
         distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
         contact_distance = self.radius + self.player.radius
         return distance <= contact_distance + DISTANCE_EPSILON or distance == 0
+
+    def _is_in_basic_attack_hit_range(self):
+        distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
+        hit_distance = (
+            self.radius
+            + self.player.radius
+            + self.BASIC_ATTACK_HIT_RANGE_BONUS
+        )
+        return distance <= hit_distance + DISTANCE_EPSILON or distance == 0
 
     def _advance_attack_preparation(self, delta_time):
         elapsed = self.PREPARE_DURATION_SECONDS - self._attack_prepare_remaining
