@@ -26,9 +26,24 @@ from enemy_types import (
     BASIC_ENEMY_REVIVE_CHANCE,
     BASIC_ENEMY_REVIVE_DELAY_SECONDS,
     BASIC_ENEMY_REVIVE_TYPES,
+    EXPLOSIVE_ANIMATION_FRAME_HEIGHT,
+    EXPLOSIVE_ANIMATION_FRAME_WIDTH,
+    EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION,
+    EXPLOSIVE_ANIMATION_SHEET_HEIGHT,
+    EXPLOSIVE_ATTACK_ANIMATION_SECONDS,
+    EXPLOSIVE_ATTACK_FRAMES,
+    EXPLOSIVE_ATTACK_HIT_FRAME,
+    EXPLOSIVE_ATTACK_SECONDS,
+    EXPLOSIVE_BULLET_HIT_SECONDS,
+    EXPLOSIVE_DIE_ANIMATION_SECONDS,
+    EXPLOSIVE_DIE_EXPLOSION_FRAME,
+    EXPLOSIVE_DIE_FRAMES,
+    EXPLOSIVE_DIE_SECONDS,
+    LEGACY_EXPLOSION_ANIMATION_SECONDS,
     AssassinEnemy,
     BasicAnimation,
     BasicEnemy,
+    ExplosiveAnimation,
     ExplosiveEnemy,
 )
 from game_config import BULLET_SIZE
@@ -916,7 +931,7 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
 
         with patch("enemy_types.Explosion", FakeExplosion):
             enemy.update(0.0)
-            enemy.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+            enemy.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
@@ -933,7 +948,7 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
 
         with patch("enemy_types.Explosion", FakeExplosion):
             enemy.take_damage(enemy.hp)
-            enemy.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+            enemy.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
@@ -941,16 +956,7 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
         self.assertEqual(explosion.target.value, "enemies")
 
 
-class ExplosiveEnemyDeathAnimationTests(unittest.TestCase):
-    class RecordingImage:
-        texture = "explosive-texture"
-
-        def __init__(self):
-            self.draws = []
-
-        def draw(self, x, y, width=None, height=None):
-            self.draws.append((x, y, width, height))
-
+class ExplosiveAnimationTests(unittest.TestCase):
     def setUp(self):
         game_world.clear()
         FakeExplosion.calls.clear()
@@ -958,123 +964,263 @@ class ExplosiveEnemyDeathAnimationTests(unittest.TestCase):
     def tearDown(self):
         game_world.clear()
 
-    def make_enemy(self, x=300.0, y=400.0, player=None):
-        image = self.RecordingImage()
+    def make_enemy(
+        self,
+        x=300.0,
+        y=400.0,
+        player=None,
+        sheet=None,
+        on_explode=None,
+        draw_circle=None,
+    ):
         enemy = ExplosiveEnemy(
             x,
             y,
-            image=image,
+            image=None,
             player=player if player is not None else FakePlayer(),
+            draw_rectangle=lambda *args: None,
+            on_explode=on_explode,
+            draw_circle=draw_circle,
+            animation_sheet=sheet,
         )
-        enemy.draw_rectangle = lambda *args: None
-        return enemy, image
+        enemy.set_screen_position(10.0, 20.0)
+        return enemy
 
-    def test_animation_duration_is_0_8_seconds(self):
-        self.assertEqual(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS, 0.8)
-        self.assertEqual(ExplosiveEnemy.DEATH_ANIMATION_SECONDS, 0.8)
+    def test_timing_constants_match_the_sheet(self):
+        self.assertEqual(EXPLOSIVE_ANIMATION_FRAME_WIDTH, 128)
+        self.assertEqual(EXPLOSIVE_ANIMATION_FRAME_HEIGHT, 170)
+        self.assertEqual(EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION, 16)
+        self.assertEqual(EXPLOSIVE_ANIMATION_SHEET_HEIGHT, 682)
+        self.assertEqual(EXPLOSIVE_ATTACK_SECONDS, 0.8)
+        self.assertEqual(EXPLOSIVE_ATTACK_FRAMES, 10)
+        self.assertEqual(EXPLOSIVE_ATTACK_HIT_FRAME, 9)
+        self.assertAlmostEqual(EXPLOSIVE_ATTACK_ANIMATION_SECONDS, 1.28)
+        self.assertEqual(EXPLOSIVE_BULLET_HIT_SECONDS, 0.3)
+        self.assertEqual(EXPLOSIVE_DIE_SECONDS, 0.8)
+        self.assertEqual(EXPLOSIVE_DIE_FRAMES, 14)
+        self.assertEqual(EXPLOSIVE_DIE_EXPLOSION_FRAME, 13)
+        self.assertAlmostEqual(
+            EXPLOSIVE_DIE_ANIMATION_SECONDS,
+            0.8 * 16 / 14,
+        )
 
-    def test_player_kill_waits_the_full_animation_before_exploding(self):
-        enemy, _image = self.make_enemy()
-        duration = ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS
+    def test_action_rows_match_the_boom_sheet(self):
+        self.assertEqual(ExplosiveAnimation.WALK.row, 0)
+        self.assertEqual(ExplosiveAnimation.BASIC_ATTACK.row, 1)
+        self.assertEqual(ExplosiveAnimation.BULLET_HIT.row, 2)
+        self.assertEqual(ExplosiveAnimation.DIE.row, 3)
 
-        with patch("enemy_types.Explosion", FakeExplosion):
-            enemy.take_damage(enemy.hp)
-
-            self.assertTrue(enemy.is_explosion_animating)
-            self.assertEqual(FakeExplosion.calls, [])
-
-            enemy.update(duration / 2)
-            self.assertAlmostEqual(enemy.explosion_animation_progress, 0.5)
-            self.assertEqual(FakeExplosion.calls, [])
-
-            enemy.update(duration / 2 - 0.05)
-            self.assertTrue(enemy.is_explosion_animating)
-            self.assertAlmostEqual(enemy._explosion_animation_remaining, 0.05)
-            self.assertEqual(FakeExplosion.calls, [])
-
-            enemy.update(0.06)
-
-        self.assertFalse(enemy.is_explosion_animating)
-        self.assertEqual(len(FakeExplosion.calls), 1)
-        explosion = FakeExplosion.calls[0]
-        self.assertEqual(explosion.x, 300.0)
-        self.assertEqual(explosion.y, 400.0)
-        self.assertEqual(explosion.radius, ExplosiveEnemy.DEATH_EXPLOSION_RADIUS)
-        self.assertEqual(explosion.target.value, "enemies")
-
-    def test_self_detonation_waits_the_full_animation_and_shows_the_attack_range(self):
-        player = FakePlayer()
-        enemy, _image = self.make_enemy(player.x, player.y, player=player)
-        circles = []
-        enemy.draw_circle = lambda *args: circles.append(args)
-
-        with patch("enemy_types.Explosion", FakeExplosion):
-            enemy.update(0.0)
-
-            self.assertTrue(enemy.is_explosion_animating)
-            self.assertTrue(enemy.shows_attack_range)
-            self.assertEqual(FakeExplosion.calls, [])
+        sheet = FakeAnimationSheet()
+        enemy = self.make_enemy(sheet=sheet)
+        expected_bottoms = {
+            ExplosiveAnimation.WALK: 512,
+            ExplosiveAnimation.BASIC_ATTACK: 342,
+            ExplosiveAnimation.BULLET_HIT: 172,
+            ExplosiveAnimation.DIE: 2,
+        }
+        for action, bottom in expected_bottoms.items():
+            sheet.clips.clear()
+            enemy._animation_action = action
+            enemy._animation_frame = 0
 
             enemy.draw()
 
-            self.assertEqual(
-                circles,
-                [
-                    (
-                        round(player.x),
-                        round(player.y),
-                        round(ExplosiveEnemy.PLAYER_ATTACK_RADIUS),
-                        *ExplosiveEnemy.SELF_DETONATION_RANGE_COLOR,
-                    )
-                ],
+            clip = sheet.clips[-1]
+            self.assertEqual(clip[0], 0)
+            self.assertEqual(clip[1], bottom)
+            self.assertEqual(clip[2], EXPLOSIVE_ANIMATION_FRAME_WIDTH)
+            self.assertEqual(clip[3], EXPLOSIVE_ANIMATION_FRAME_HEIGHT)
+            self.assertAlmostEqual(clip[8], 96.0)
+            self.assertAlmostEqual(
+                clip[9],
+                96.0
+                * EXPLOSIVE_ANIMATION_FRAME_HEIGHT
+                / EXPLOSIVE_ANIMATION_FRAME_WIDTH,
             )
 
-            enemy.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+    def test_self_detonation_draws_attack_range_during_attack(self):
+        circles = []
+        player = FakePlayer()
+        player.x = 390.0
+        player.y = 400.0
+        enemy = self.make_enemy(
+            player=player,
+            sheet=FakeAnimationSheet(),
+            draw_circle=lambda *args: circles.append(args),
+        )
 
-        self.assertFalse(enemy.is_explosion_animating)
+        enemy.update(0.0)
+
+        self.assertTrue(enemy.shows_attack_range)
+        enemy.draw()
+        self.assertEqual(
+            circles,
+            [
+                (
+                    10,
+                    20,
+                    round(ExplosiveEnemy.PLAYER_ATTACK_RADIUS),
+                    *ExplosiveEnemy.SELF_DETONATION_RANGE_COLOR,
+                )
+            ],
+        )
+
+        enemy.update(EXPLOSIVE_ATTACK_ANIMATION_SECONDS)
+
+        self.assertFalse(enemy.shows_attack_range)
+        enemy.draw()
+        self.assertEqual(len(circles), 1)
+
+    def test_player_kill_does_not_draw_self_detonation_range(self):
+        circles = []
+        enemy = self.make_enemy(
+            sheet=FakeAnimationSheet(),
+            draw_circle=lambda *args: circles.append(args),
+        )
+
+        enemy.take_damage(enemy.hp)
+        enemy.draw()
+
+        self.assertFalse(enemy.shows_attack_range)
+        self.assertEqual(circles, [])
+
+    def test_walk_cycles_frames_and_flips_toward_the_player(self):
+        sheet = FakeAnimationSheet()
+        player = FakePlayer()
+        player.x = 900.0
+        player.y = 400.0
+        enemy = self.make_enemy(player=player, sheet=sheet)
+
+        enemy.update(0.25)
+        self.assertEqual(enemy._animation_action, ExplosiveAnimation.WALK)
+        self.assertEqual(enemy._animation_frame, 2)
+        enemy.draw()
+        self.assertEqual(sheet.clips[-1][5], "")
+
+        player.x = -300.0
+        enemy.update(0.1)
+        self.assertTrue(enemy.facing_left)
+        self.assertEqual(enemy._animation_frame, 3)
+        enemy.draw()
+        self.assertEqual(sheet.clips[-1][5], "h")
+
+    def test_attack_damages_player_and_stops_counting_on_the_tenth_frame(self):
+        sheet = FakeAnimationSheet()
+        player = FakePlayer()
+        player.x = 390.0
+        player.y = 400.0
+        exploded = []
+        enemy = self.make_enemy(player=player, sheet=sheet, on_explode=lambda: exploded.append(1))
+
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.update(0.0)
+            self.assertTrue(enemy.is_alive)
+            self.assertEqual(enemy._animation_frame, 0)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(0.71)
+            self.assertEqual(enemy._animation_frame, 8)
+            self.assertTrue(enemy.is_alive)
+            self.assertEqual(FakeExplosion.calls, [])
+
+            enemy.update(0.01)
+
+        self.assertEqual(enemy._animation_frame, 9)
+        self.assertFalse(enemy.is_alive)
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
         self.assertEqual(explosion.radius, ExplosiveEnemy.PLAYER_ATTACK_RADIUS)
         self.assertEqual(explosion.target.value, "player")
         self.assertIs(explosion.player, player)
+        self.assertEqual(explosion.x, 300.0)
+        self.assertEqual(explosion.y, 400.0)
+        self.assertEqual(exploded, [1])
 
-    def test_player_kill_animation_does_not_show_the_attack_range(self):
-        enemy, _image = self.make_enemy()
-        circles = []
-        enemy.draw_circle = lambda *args: circles.append(args)
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.update(0.08)
+            self.assertEqual(enemy._animation_frame, 10)
+            self.assertTrue(enemy.is_attack_animating)
 
-        enemy.take_damage(enemy.hp)
-        enemy.draw()
+            enemy.update(
+                EXPLOSIVE_ATTACK_ANIMATION_SECONDS - 0.8 - 2e-9,
+            )
+            self.assertEqual(
+                enemy._animation_frame,
+                EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION - 1,
+            )
+            self.assertTrue(enemy.is_attack_animating)
 
-        self.assertTrue(enemy.is_explosion_animating)
-        self.assertFalse(enemy.shows_attack_range)
-        self.assertEqual(circles, [])
+            enemy.update(2e-9)
 
-    def test_animation_shakes_left_right_and_turns_red(self):
-        enemy, image = self.make_enemy()
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        self.assertFalse(enemy.is_attack_animating)
 
-        with patch("enemy.pico2d.SDL_SetTextureColorMod", return_value=0):
+    def test_player_kill_starts_die_animation_and_explodes_on_the_fourteenth_frame(self):
+        sheet = FakeAnimationSheet()
+        exploded = []
+        enemy = self.make_enemy(sheet=sheet, on_explode=lambda: exploded.append(1))
+        frame_seconds = EXPLOSIVE_DIE_SECONDS / EXPLOSIVE_DIE_FRAMES
+
+        with patch("enemy_types.Explosion", FakeExplosion):
             enemy.take_damage(enemy.hp)
+            self.assertFalse(enemy.is_alive)
+            self.assertTrue(enemy.is_die_animating)
+            self.assertEqual(enemy._animation_frame, 0)
+            self.assertEqual(FakeExplosion.calls, [])
 
-            enemy.update(0.1)
-            enemy.draw()
-            first_x = image.draws[-1][0]
-            first_tint = enemy._death_tint()
+            enemy.update(frame_seconds * (EXPLOSIVE_DIE_EXPLOSION_FRAME - 1))
+            self.assertEqual(enemy._animation_frame, EXPLOSIVE_DIE_EXPLOSION_FRAME - 1)
+            self.assertEqual(FakeExplosion.calls, [])
 
-            enemy.update(0.1)
-            enemy.draw()
-            second_x = image.draws[-1][0]
-            second_tint = enemy._death_tint()
+            enemy.update(frame_seconds + 1e-9)
 
-        self.assertEqual(first_x, 300.0 - ExplosiveEnemy.DEATH_SHAKE_AMPLITUDE)
-        self.assertEqual(second_x, 300.0 + ExplosiveEnemy.DEATH_SHAKE_AMPLITUDE)
-        self.assertEqual(first_tint[0], 255)
-        self.assertEqual(second_tint[0], 255)
-        self.assertLess(second_tint[1], first_tint[1])
-        self.assertGreater(second_tint[1], 0)
+        self.assertEqual(enemy._animation_frame, EXPLOSIVE_DIE_EXPLOSION_FRAME)
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        explosion = FakeExplosion.calls[0]
+        self.assertEqual(explosion.radius, ExplosiveEnemy.DEATH_EXPLOSION_RADIUS)
+        self.assertEqual(explosion.target.value, "enemies")
+        self.assertEqual(explosion.x, 300.0)
+        self.assertEqual(explosion.y, 400.0)
+        self.assertEqual(exploded, [1])
 
-    def test_explosion_damage_still_explodes_immediately(self):
-        enemy, _image = self.make_enemy()
+        with patch("enemy_types.Explosion", FakeExplosion):
+            enemy.update(frame_seconds * 2)
+            self.assertEqual(
+                enemy._animation_frame,
+                EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION - 1,
+            )
+            self.assertTrue(enemy.is_die_animating)
+
+            enemy.update(EXPLOSIVE_DIE_ANIMATION_SECONDS)
+
+        self.assertEqual(len(FakeExplosion.calls), 1)
+        self.assertFalse(enemy.is_die_animating)
+
+    def test_bullet_hit_interrupts_attack_and_resumes_it(self):
+        sheet = FakeAnimationSheet()
+        player = FakePlayer()
+        player.x = 390.0
+        player.y = 400.0
+        enemy = self.make_enemy(player=player, sheet=sheet)
+
+        enemy.update(0.0)
+        enemy.update(0.24)
+        self.assertEqual(enemy._animation_action, ExplosiveAnimation.BASIC_ATTACK)
+        self.assertEqual(enemy._animation_frame, 3)
+
+        enemy.take_damage(5)
+        self.assertEqual(enemy._animation_action, ExplosiveAnimation.BULLET_HIT)
+        self.assertEqual(enemy._animation_duration, EXPLOSIVE_BULLET_HIT_SECONDS)
+        self.assertAlmostEqual(enemy._pending_attack_resume_elapsed, 0.24)
+
+        enemy.update(EXPLOSIVE_BULLET_HIT_SECONDS)
+        self.assertEqual(enemy._animation_action, ExplosiveAnimation.BASIC_ATTACK)
+        self.assertEqual(enemy._animation_frame, 3)
+        self.assertTrue(enemy.is_attack_animating)
+
+    def test_explosion_source_death_explodes_immediately(self):
+        sheet = FakeAnimationSheet()
+        enemy = self.make_enemy(sheet=sheet)
 
         with patch("enemy_types.Explosion", FakeExplosion):
             enemy.take_damage(
@@ -1082,12 +1228,13 @@ class ExplosiveEnemyDeathAnimationTests(unittest.TestCase):
                 source=DAMAGE_SOURCE_EXPLOSION,
             )
 
-        self.assertFalse(enemy.is_explosion_animating)
+        self.assertFalse(enemy.is_die_animating)
         self.assertEqual(len(FakeExplosion.calls), 1)
         self.assertEqual(FakeExplosion.calls[0].target.value, "enemies")
 
 
 class BasicAnimationTests(unittest.TestCase):
+
     def setUp(self):
         self.player = FakePlayer()
         self.sheet = FakeAnimationSheet()

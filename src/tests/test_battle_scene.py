@@ -29,6 +29,13 @@ from enemy import (
 from enemy_types import (
     ASSASSIN_DIE_SECONDS,
     BASIC_ENEMY_REVIVE_HEALTH_RATIO,
+    EXPLOSIVE_ATTACK_FRAMES,
+    EXPLOSIVE_ATTACK_HIT_FRAME,
+    EXPLOSIVE_ATTACK_SECONDS,
+    EXPLOSIVE_DIE_EXPLOSION_FRAME,
+    EXPLOSIVE_DIE_FRAMES,
+    EXPLOSIVE_DIE_SECONDS,
+    LEGACY_EXPLOSION_ANIMATION_SECONDS,
     ArcherEnemy,
     AssassinEnemy,
     BasicEnemy,
@@ -161,6 +168,30 @@ class FakeSheet:
     h = 682
 
 
+class AnimationSheetStub(FakeSheet):
+    texture = "explosive-animation-texture"
+
+    def __init__(self):
+        self.clips = []
+
+    def clip_composite_draw(
+        self,
+        left,
+        bottom,
+        width,
+        height,
+        angle,
+        flip,
+        x,
+        y,
+        draw_width,
+        draw_height,
+    ):
+        self.clips.append(
+            (left, bottom, width, height, angle, flip, x, y, draw_width, draw_height)
+        )
+
+
 class ReviveRandomStub:
     def __init__(self, rolls):
         self.rolls = list(rolls)
@@ -194,6 +225,7 @@ def make_scene(
     revive_random_source=None,
     assassin_animation_sheet=None,
     basic_animation_sheet=None,
+    explosive_animation_sheet=None,
 ):
     scene = BattleScene(
         Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
@@ -210,6 +242,7 @@ def make_scene(
         audio=audio,
         assassin_animation_sheet=assassin_animation_sheet,
         basic_animation_sheet=basic_animation_sheet,
+        explosive_animation_sheet=explosive_animation_sheet,
     )
     scene.wave_director = WaveDirector(
         total_waves=total_waves,
@@ -284,6 +317,63 @@ class BattleSceneWaveTests(unittest.TestCase):
         enemy = scene.spawn_enemy(EnemyType.BASIC, 100.0, 100.0)
 
         self.assertIs(enemy.animation_sheet, sheet)
+
+    def test_explosive_animation_sheet_is_passed_to_spawned_explosive_enemies(self):
+        sheet = AnimationSheetStub()
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            explosive_animation_sheet=sheet,
+        )
+
+        enemy = scene.spawn_enemy(
+            EnemyType.EXPLOSIVE,
+            scene.player.x + 90.0,
+            scene.player.y,
+        )
+
+        self.assertIs(enemy.animation_sheet, sheet)
+        self.assertIs(enemy.draw_circle, scene.enemy_draw_circle)
+
+    def test_explosive_attack_decrements_remaining_count_on_tenth_frame(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            explosive_animation_sheet=AnimationSheetStub(),
+        )
+        enemy = scene.spawn_enemy(
+            EnemyType.EXPLOSIVE,
+            scene.player.x + 90.0,
+            scene.player.y,
+        )
+        baseline = scene._remaining_enemy_count()
+        frame_seconds = EXPLOSIVE_ATTACK_SECONDS / EXPLOSIVE_ATTACK_FRAMES
+
+        enemy.update(0.0)
+        enemy.update(frame_seconds * (EXPLOSIVE_ATTACK_HIT_FRAME - 1))
+        self.assertEqual(scene._remaining_enemy_count(), baseline)
+
+        enemy.update(frame_seconds + 1e-9)
+        self.assertEqual(scene._remaining_enemy_count(), baseline - 1)
+        self.assertFalse(enemy.is_alive)
+
+    def test_explosive_die_decrements_remaining_count_at_action_start(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            explosive_animation_sheet=AnimationSheetStub(),
+        )
+        enemy = scene.spawn_enemy(
+            EnemyType.EXPLOSIVE,
+            scene.player.x + 400.0,
+            scene.player.y,
+        )
+        baseline = scene._remaining_enemy_count()
+
+        enemy.take_damage(enemy.hp)
+
+        self.assertEqual(scene._remaining_enemy_count(), baseline - 1)
+        self.assertTrue(enemy.is_die_animating)
 
     def test_clearing_every_enemy_finishes_the_last_wave(self):
         self.scene.update(0.1)
@@ -873,7 +963,7 @@ class BattleSceneExplosionSoundTests(unittest.TestCase):
         )
 
         scene.update(0.0)
-        scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(audio.events, [("play_sound", BOOM_SOUND_FILE)])
 
@@ -887,7 +977,7 @@ class BattleSceneExplosionSoundTests(unittest.TestCase):
         )
 
         enemy.take_damage(enemy.hp)
-        scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(audio.events, [("play_sound", BOOM_SOUND_FILE)])
 
@@ -907,7 +997,7 @@ class BattleSceneExplosionSoundTests(unittest.TestCase):
         victim.hp = 1
 
         bomber.take_damage(bomber.hp)
-        scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(
             audio.events,
@@ -936,7 +1026,7 @@ class BattleSceneExplosionSoundTests(unittest.TestCase):
         )
 
         enemy.take_damage(enemy.hp)
-        scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertFalse(enemy.is_alive)
 
@@ -1503,7 +1593,7 @@ class BattleSceneRewardTests(unittest.TestCase):
         self.scene.update(0.0)
         self.assertTrue(enemy.is_explosion_animating)
 
-        self.scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        self.scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertFalse(enemy.is_alive)
         self.assertEqual(self.scene.health_pickups, [])
@@ -1519,7 +1609,7 @@ class BattleSceneRewardTests(unittest.TestCase):
         )
 
         enemy.take_damage(enemy.hp)
-        self.scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        self.scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertEqual(len(self.scene.health_pickups), 1)
 
@@ -1540,7 +1630,7 @@ class BattleSceneRewardTests(unittest.TestCase):
         )
 
         bomber.take_damage(bomber.hp)
-        self.scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        self.scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertFalse(victim.is_alive)
         self.assertEqual(len(self.scene.health_pickups), 1)
@@ -1817,7 +1907,7 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
         victim.move_speed = 0.0
 
         bomber.take_damage(bomber.hp)
-        scene.update(ExplosiveEnemy.EXPLOSION_ANIMATION_SECONDS)
+        scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
         self.assertFalse(victim.is_reviving)
         self.assertNotIn(victim, self._all_enemies())

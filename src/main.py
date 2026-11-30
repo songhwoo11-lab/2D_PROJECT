@@ -473,6 +473,9 @@ class GameApp:
         self.assets["basic_animation_sheet_image"] = pico2d.load_image(
             str(directory / "common_skel_animation_sheet.png")
         )
+        self.assets["explosive_animation_sheet_image"] = pico2d.load_image(
+            str(directory / "boom_skel_animation_sheet.png")
+        )
         self.audio.set_loader(pico2d.load_music)
         self.audio.set_sound_loader(pico2d.load_wav)
 
@@ -552,6 +555,9 @@ class GameApp:
             ),
             basic_animation_sheet=self.assets.get(
                 "basic_animation_sheet_image"
+            ),
+            explosive_animation_sheet=self.assets.get(
+                "explosive_animation_sheet_image"
             ),
         )
 

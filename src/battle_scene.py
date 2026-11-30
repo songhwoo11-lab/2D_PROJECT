@@ -194,6 +194,7 @@ class BattleScene:
         audio=None,
         assassin_animation_sheet=None,
         basic_animation_sheet=None,
+        explosive_animation_sheet=None,
     ):
         self.player = player
         self.gun = gun
@@ -210,6 +211,7 @@ class BattleScene:
         self.enemy_images = dict(enemy_images or {})
         self.assassin_animation_sheet = assassin_animation_sheet
         self.basic_animation_sheet = basic_animation_sheet
+        self.explosive_animation_sheet = explosive_animation_sheet
         self.enemy_draw_rectangle = enemy_draw_rectangle
         self.enemy_draw_circle = enemy_draw_circle
         self.arrow_image = arrow_image
@@ -344,6 +346,7 @@ class BattleScene:
             on_revive=self._revive_basic_enemy,
             animation_sheet=self.assassin_animation_sheet,
             basic_animation_sheet=self.basic_animation_sheet,
+            explosive_animation_sheet=self.explosive_animation_sheet,
         )
         game_world.add_object(enemy, depth=1)
         return enemy

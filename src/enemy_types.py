@@ -61,6 +61,30 @@ ASSASSIN_STRAIGHT_ATTACK_SECONDS = (
 )
 ASSASSIN_DIE_SECONDS = 0.5
 
+EXPLOSIVE_ANIMATION_FRAME_WIDTH = 128
+EXPLOSIVE_ANIMATION_FRAME_HEIGHT = 170
+EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION = 16
+EXPLOSIVE_ANIMATION_SHEET_HEIGHT = 682
+EXPLOSIVE_WALK_FRAME_SECONDS = 0.1
+EXPLOSIVE_ATTACK_SECONDS = 0.8
+EXPLOSIVE_ATTACK_FRAMES = 10
+EXPLOSIVE_ATTACK_HIT_FRAME = 9
+EXPLOSIVE_BULLET_HIT_SECONDS = 0.3
+EXPLOSIVE_DIE_SECONDS = 0.8
+EXPLOSIVE_DIE_FRAMES = 14
+EXPLOSIVE_DIE_EXPLOSION_FRAME = 13
+EXPLOSIVE_ATTACK_ANIMATION_SECONDS = (
+    EXPLOSIVE_ATTACK_SECONDS
+    * EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION
+    / EXPLOSIVE_ATTACK_FRAMES
+)
+EXPLOSIVE_DIE_ANIMATION_SECONDS = (
+    EXPLOSIVE_DIE_SECONDS
+    * EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION
+    / EXPLOSIVE_DIE_FRAMES
+)
+LEGACY_EXPLOSION_ANIMATION_SECONDS = 0.8
+
 
 class AssassinAnimation(Enum):
     WALK = 0
@@ -80,6 +104,17 @@ class BasicAnimation(Enum):
     BULLET_HIT = 2
     DIE = 3
     DIE2 = 4
+
+    @property
+    def row(self):
+        return self.value
+
+
+class ExplosiveAnimation(Enum):
+    WALK = 0
+    BASIC_ATTACK = 1
+    BULLET_HIT = 2
+    DIE = 3
 
     @property
     def row(self):
@@ -974,6 +1009,7 @@ class AssassinEnemy(Enemy):
                 )
             else:
                 source.draw(x, y, size, size)
+
         finally:
             self._restore_stat_tint(tinted_texture)
             if pico2d.SDL_SetTextureAlphaMod(texture, 255) != 0:
@@ -1123,12 +1159,6 @@ class ArcherEnemy(Enemy):
 class ExplosiveEnemy(Enemy):
     PLAYER_ATTACK_RADIUS = 200.0
     DEATH_EXPLOSION_RADIUS = 200.0
-    # 사망/자폭 후 실제 폭발까지의 전조 애니메이션 시간.
-    EXPLOSION_ANIMATION_SECONDS = 0.8
-    DEATH_ANIMATION_SECONDS = EXPLOSION_ANIMATION_SECONDS
-    DEATH_SHAKE_AMPLITUDE = 10.0
-    DEATH_SHAKE_STEPS_PER_SECOND = 12.0
-    DEATH_TINT_COLOR = (255, 0, 0)
     SELF_DETONATION_RANGE_COLOR = (255, 80, 40, 160)
 
     def __init__(
@@ -1140,6 +1170,7 @@ class ExplosiveEnemy(Enemy):
         draw_rectangle=None,
         on_explode=None,
         draw_circle=None,
+        animation_sheet=None,
     ):
         super().__init__(
             x,
@@ -1151,35 +1182,96 @@ class ExplosiveEnemy(Enemy):
         )
         self.on_explode = on_explode
         self.draw_circle = draw_circle
-        self._explosion_animation_remaining = 0.0
-        self._pending_explosion = None
+        self.animation_sheet = animation_sheet
+        self.facing_left = False
+        self._animation_action = ExplosiveAnimation.WALK
+        self._animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = 0.0
+        self._attack_hit_done = False
+        self._die_explosion_done = False
+        self._pending_attack_resume_elapsed = None
         self._detonation_origin = None
-        self._self_detonation = False
-
-    @property
-    def is_explosion_animating(self):
-        return self._explosion_animation_remaining > 0.0
-
-    @property
-    def explosion_animation_progress(self):
-        if not self.is_explosion_animating:
-            return 0.0
-        return min(
-            1.0,
-            1.0 - self._explosion_animation_remaining / self.EXPLOSION_ANIMATION_SECONDS,
+        self._legacy_explosion_remaining = 0.0
+        self._legacy_pending_explosion = None
+        self._set_animation(
+            ExplosiveAnimation.WALK,
+            EXPLOSIVE_WALK_FRAME_SECONDS * EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION,
         )
 
     @property
-    def is_self_detonation(self):
-        return self._self_detonation
+    def _animation_enabled(self):
+        return hasattr(self.animation_sheet, "clip_composite_draw")
+
+    @property
+    def animation_frame_rect(self):
+        left = self._animation_frame * EXPLOSIVE_ANIMATION_FRAME_WIDTH
+        bottom = EXPLOSIVE_ANIMATION_SHEET_HEIGHT - (
+            self._animation_action.row + 1
+        ) * EXPLOSIVE_ANIMATION_FRAME_HEIGHT
+        return (
+            left,
+            bottom,
+            EXPLOSIVE_ANIMATION_FRAME_WIDTH,
+            EXPLOSIVE_ANIMATION_FRAME_HEIGHT,
+        )
+
+    @property
+    def is_attack_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is ExplosiveAnimation.BASIC_ATTACK
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_bullet_hit_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is ExplosiveAnimation.BULLET_HIT
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_die_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is ExplosiveAnimation.DIE
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_animation_busy(self):
+        return (
+            self.is_attack_animating
+            or self.is_bullet_hit_animating
+            or self.is_die_animating
+        )
+
+    @property
+    def is_explosion_animating(self):
+        return (
+            self.is_animation_busy or self._legacy_explosion_remaining > 0.0
+        )
 
     @property
     def shows_attack_range(self):
-        return self.is_explosion_animating and self._self_detonation
+        if self._animation_enabled:
+            return self.is_attack_animating
+        return (
+            self._legacy_explosion_remaining > 0.0
+            and self._legacy_pending_explosion is ExplosionTarget.PLAYER_ONLY
+        )
 
     def update(self, delta_time):
-        if self.is_explosion_animating:
-            self._advance_explosion_animation(delta_time)
+        if self._legacy_explosion_remaining > 0.0:
+            self._advance_legacy_animation(delta_time)
+            return
+        if self.is_animation_busy:
+            self._advance_animation(delta_time)
             return
         if self.player is None or not self.is_alive or self.player.is_defeated:
             return
@@ -1188,6 +1280,7 @@ class ExplosiveEnemy(Enemy):
         distance_y = self.player.y - self.y
         distance = math.hypot(distance_x, distance_y)
         attack_range = self.stats.attack_range
+        self._update_facing(distance_x)
         if distance > attack_range + DISTANCE_EPSILON:
             if distance > 0:
                 travel_distance = min(
@@ -1199,67 +1292,202 @@ class ExplosiveEnemy(Enemy):
                     self.player.y,
                     travel_distance,
                 )
+            self._advance_animation(delta_time)
             return
-        if self._attack_cooldown_remaining <= 0:
-            self.velocity_x = 0.0
-            self.velocity_y = 0.0
-            self._attack_cooldown_remaining = self.attack_interval
-            self._begin_explosion_animation(ExplosionTarget.PLAYER_ONLY, True)
-            super().take_damage(
-                self.hp,
-                source=DAMAGE_SOURCE_EXPLOSION,
-            )
+        if self._attack_cooldown_remaining > 0:
+            return
+        self.velocity_x = 0.0
+        self.velocity_y = 0.0
+        self._attack_cooldown_remaining = self.attack_interval
+        if self._animation_enabled:
+            self._begin_attack(delta_time)
+            return
+        self._begin_legacy_explosion(ExplosionTarget.PLAYER_ONLY)
+        Enemy.take_damage(self, self.hp, source=DAMAGE_SOURCE_EXPLOSION)
 
     def take_damage(self, amount, source=None):
         was_alive = self.is_alive
         defeated = super().take_damage(amount, source=source)
-        if not (was_alive and defeated):
+        if amount <= 0 or not was_alive:
             return defeated
-        if source == DAMAGE_SOURCE_EXPLOSION:
-            # 연쇄 폭발은 기존처럼 즉시 적용한다.
-            self._apply_explosion(
-                ExplosionTarget.ENEMIES_ONLY,
-                self.x,
-                self.y,
-                self.DEATH_EXPLOSION_RADIUS,
-                player=None,
-            )
-            self._notify_explosion()
+        if defeated:
+            if source == DAMAGE_SOURCE_EXPLOSION:
+                self._resolve_explosion(
+                    ExplosionTarget.ENEMIES_ONLY,
+                    self.x,
+                    self.y,
+                )
+                return defeated
+            self._detonation_origin = (self.x, self.y)
+            self._die_explosion_done = False
+            if self._animation_enabled:
+                self._set_animation(
+                    ExplosiveAnimation.DIE,
+                    EXPLOSIVE_DIE_ANIMATION_SECONDS,
+                )
+            else:
+                self._begin_legacy_explosion(ExplosionTarget.ENEMIES_ONLY)
             return defeated
-        self._begin_explosion_animation(ExplosionTarget.ENEMIES_ONLY, False)
+        if not self._animation_enabled:
+            return defeated
+        if self.is_attack_animating:
+            self._pending_attack_resume_elapsed = self._animation_elapsed
+        self._set_animation(
+            ExplosiveAnimation.BULLET_HIT,
+            EXPLOSIVE_BULLET_HIT_SECONDS,
+        )
         return defeated
 
-    def _begin_explosion_animation(self, target, self_detonation):
-        if self.is_explosion_animating or self._pending_explosion is not None:
+    def _begin_attack(self, delta_time):
+        self._detonation_origin = (self.x, self.y)
+        self._attack_hit_done = False
+        self._set_animation(
+            ExplosiveAnimation.BASIC_ATTACK,
+            EXPLOSIVE_ATTACK_ANIMATION_SECONDS,
+        )
+        self._advance_animation(delta_time)
+
+    def _set_animation(self, action, duration):
+        self._animation_action = action
+        self._animation_elapsed = 0.0
+        self._animation_duration = duration
+        self._animation_frame = 0
+
+    def _animation_frames(self):
+        return EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION
+
+    def _animation_frame_seconds(self):
+        if self._animation_action is ExplosiveAnimation.WALK:
+            return EXPLOSIVE_WALK_FRAME_SECONDS
+        if self._animation_action is ExplosiveAnimation.BASIC_ATTACK:
+            return max(
+                1e-9,
+                EXPLOSIVE_ATTACK_SECONDS / EXPLOSIVE_ATTACK_FRAMES,
+            )
+        if self._animation_action is ExplosiveAnimation.DIE:
+            return max(
+                1e-9,
+                EXPLOSIVE_DIE_SECONDS / EXPLOSIVE_DIE_FRAMES,
+            )
+        return max(1e-9, self._animation_duration / self._animation_frames())
+
+    def _advance_animation(self, delta_time):
+        if self._animation_duration <= 0:
+            self._finish_animation()
+            return
+        elapsed = self._animation_elapsed + delta_time
+        frame_seconds = self._animation_frame_seconds()
+        frames = self._animation_frames()
+        if self._animation_action is ExplosiveAnimation.WALK:
+            steps = int(elapsed / frame_seconds)
+            self._animation_elapsed = elapsed - steps * frame_seconds
+            self._animation_frame = (self._animation_frame + steps) % frames
+        else:
+            self._animation_elapsed = min(self._animation_duration, elapsed)
+            self._animation_frame = min(
+                frames - 1,
+                int(self._animation_elapsed / frame_seconds + 1e-9),
+            )
+        self._handle_animation_frame()
+        if (
+            self._animation_action is not ExplosiveAnimation.WALK
+            and self._animation_elapsed >= self._animation_duration - 1e-9
+        ):
+            self._finish_animation()
+
+    def _handle_animation_frame(self):
+        if (
+            self._animation_action is ExplosiveAnimation.BASIC_ATTACK
+            and not self._attack_hit_done
+            and self._animation_frame >= EXPLOSIVE_ATTACK_HIT_FRAME
+        ):
+            self._attack_hit_done = True
+            self._apply_attack_explosion()
+        elif (
+            self._animation_action is ExplosiveAnimation.DIE
+            and not self._die_explosion_done
+            and self._animation_frame >= EXPLOSIVE_DIE_EXPLOSION_FRAME
+        ):
+            self._die_explosion_done = True
+            self._resolve_explosion(
+                ExplosionTarget.ENEMIES_ONLY,
+                self._detonation_origin[0],
+                self._detonation_origin[1],
+            )
+
+    def _apply_attack_explosion(self):
+        origin_x, origin_y = self._detonation_origin
+        self._resolve_explosion(
+            ExplosionTarget.PLAYER_ONLY,
+            origin_x,
+            origin_y,
+        )
+        Enemy.take_damage(self, self.hp, source=DAMAGE_SOURCE_EXPLOSION)
+
+    def _finish_animation(self):
+        finished_action = self._animation_action
+        if finished_action is ExplosiveAnimation.DIE:
+            self._animation_duration = 0.0
+            return
+        if (
+            finished_action is ExplosiveAnimation.BULLET_HIT
+            and self._pending_attack_resume_elapsed is not None
+        ):
+            elapsed = self._pending_attack_resume_elapsed
+            self._pending_attack_resume_elapsed = None
+            self._animation_action = ExplosiveAnimation.BASIC_ATTACK
+            self._animation_elapsed = elapsed
+            self._animation_duration = EXPLOSIVE_ATTACK_ANIMATION_SECONDS
+            frame_seconds = max(
+                1e-9,
+                EXPLOSIVE_ATTACK_SECONDS / EXPLOSIVE_ATTACK_FRAMES,
+            )
+            self._animation_frame = min(
+                EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION - 1,
+                int(elapsed / frame_seconds + 1e-9),
+            )
+            return
+        self._set_animation(
+            ExplosiveAnimation.WALK,
+            EXPLOSIVE_WALK_FRAME_SECONDS * EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION,
+        )
+
+    def _begin_legacy_explosion(self, target):
+        if (
+            self._legacy_explosion_remaining > 0.0
+            or self._legacy_pending_explosion is not None
+        ):
             return
         self._detonation_origin = (self.x, self.y)
-        self._pending_explosion = target
-        self._self_detonation = self_detonation
-        self._explosion_animation_remaining = self.EXPLOSION_ANIMATION_SECONDS
+        self._legacy_pending_explosion = target
+        self._legacy_explosion_remaining = LEGACY_EXPLOSION_ANIMATION_SECONDS
 
-    def _advance_explosion_animation(self, delta_time):
-        self._explosion_animation_remaining = max(
+    def _advance_legacy_animation(self, delta_time):
+        self._legacy_explosion_remaining = max(
             0.0,
-            self._explosion_animation_remaining - delta_time,
+            self._legacy_explosion_remaining - delta_time,
         )
-        if self._explosion_animation_remaining > 0.0:
+        if self._legacy_explosion_remaining > 0.0:
             return
-        target = self._pending_explosion
+        target = self._legacy_pending_explosion
         origin_x, origin_y = self._detonation_origin
-        self._pending_explosion = None
+        self._legacy_pending_explosion = None
+        self._resolve_explosion(target, origin_x, origin_y)
+
+    def _resolve_explosion(self, target, x, y):
         if target is ExplosionTarget.PLAYER_ONLY:
             self._apply_explosion(
                 target,
-                origin_x,
-                origin_y,
+                x,
+                y,
                 self.PLAYER_ATTACK_RADIUS,
                 player=self.player,
             )
         else:
             self._apply_explosion(
                 ExplosionTarget.ENEMIES_ONLY,
-                origin_x,
-                origin_y,
+                x,
+                y,
                 self.DEATH_EXPLOSION_RADIUS,
                 player=None,
             )
@@ -1286,26 +1514,13 @@ class ExplosiveEnemy(Enemy):
         explosion.apply(enemies=enemies)
 
     def _notify_explosion(self):
-        """Notify listeners once for each explosion caused by this enemy."""
         if self.on_explode is not None:
             self.on_explode()
 
-    def _death_shake_offset(self):
-        elapsed = (
-            self.EXPLOSION_ANIMATION_SECONDS - self._explosion_animation_remaining
-        )
-        step = int(elapsed * self.DEATH_SHAKE_STEPS_PER_SECOND)
-        amplitude = self.DEATH_SHAKE_AMPLITUDE
-        return amplitude if step % 2 == 0 else -amplitude
-
-    def _death_tint(self):
-        progress = self.explosion_animation_progress
-        base = self.stat_tint_color()
-        red = self.DEATH_TINT_COLOR
-        return tuple(
-            round(base[index] + (red[index] - base[index]) * progress)
-            for index in range(3)
-        )
+    def _update_facing(self, direction_x):
+        if abs(direction_x) <= DISTANCE_EPSILON:
+            return
+        self.facing_left = direction_x < 0.0
 
     def _draw_attack_range(self, screen_x, screen_y):
         color = self.SELF_DETONATION_RANGE_COLOR
@@ -1329,17 +1544,43 @@ class ExplosiveEnemy(Enemy):
             pass
 
     def draw(self):
-        if not self.is_explosion_animating:
+        if not self._animation_enabled:
             super().draw()
+            if self.shows_attack_range:
+                x, y = self._screen_position or (self.x, self.y)
+                self._draw_attack_range(x, y)
             return
-        base_x, base_y = self._screen_position or (self.x, self.y)
-        self._draw_image(
-            base_x + self._death_shake_offset(),
-            base_y,
-            tint=self._death_tint(),
+        if self.is_alive and self.draw_rectangle is None:
+            raise RuntimeError("ExplosiveEnemy.draw requires a rectangle drawing function")
+        x, y = self._screen_position or (self.x, self.y)
+        draw_width = self.radius * 2
+        draw_height = (
+            draw_width
+            * EXPLOSIVE_ANIMATION_FRAME_HEIGHT
+            / EXPLOSIVE_ANIMATION_FRAME_WIDTH
         )
+        texture = getattr(self.animation_sheet, "texture", None)
+        tinted_texture = self._apply_stat_tint(texture=texture)
+        try:
+            left, bottom, width, height = self.animation_frame_rect
+            self.animation_sheet.clip_composite_draw(
+                left,
+                bottom,
+                width,
+                height,
+                0.0,
+                "h" if self.facing_left else "",
+                x,
+                y,
+                draw_width,
+                draw_height,
+            )
+        finally:
+            self._restore_stat_tint(tinted_texture)
         if self.shows_attack_range:
-            self._draw_attack_range(base_x, base_y)
+            self._draw_attack_range(x, y)
+        if self.is_alive:
+            self.draw_health_bar(x, y)
 
 
 ENEMY_CLASSES = {
@@ -1366,6 +1607,7 @@ def create_enemy(
     on_revive=None,
     animation_sheet=None,
     basic_animation_sheet=None,
+    explosive_animation_sheet=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -1385,6 +1627,7 @@ def create_enemy(
             kwargs["on_explode"] = on_explode
         if draw_circle is not None:
             kwargs["draw_circle"] = draw_circle
+        kwargs["animation_sheet"] = explosive_animation_sheet
     if enemy_type is EnemyType.BASIC:
         kwargs["grave_image"] = grave_image
         kwargs["revive_random_source"] = revive_random_source
