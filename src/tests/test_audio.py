@@ -12,6 +12,7 @@ from audio import (
     BOOM_SOUND_FILE,
     BUY_GUN_SOUND_FILE,
     BUY_UPGRADE_FAIL_SOUND_FILE,
+    COUNTDOWN_SOUND_FILE,
     DAMAGE_SOUND_FILE,
     GUN_LEVEL_DOWN_SOUND_FILE,
     GUN_LEVEL_EXPLOSION_SOUND_FILE,
@@ -187,6 +188,7 @@ class VolumeConversionTests(unittest.TestCase):
                 GUN_LEVEL_FAIL_SOUND_FILE,
                 GUN_LEVEL_EXPLOSION_SOUND_FILE,
                 TRAINING_END_SOUND_FILE,
+                COUNTDOWN_SOUND_FILE,
                 TARGET_CORRECT_SOUND_FILE,
             }.issubset(SFX_VOLUME_FILES)
         )

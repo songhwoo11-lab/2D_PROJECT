@@ -7,6 +7,7 @@ from audio import (
     BATTLE_MUSIC_FILE,
     BATTLE_PORTAL_EXIT_SOUND_FILE,
     BOOM_SOUND_FILE,
+    COUNTDOWN_SOUND_FILE,
     DAMAGE_SOUND_FILE,
     DEFEAT_MUSIC_FILE,
     MACHINE_GUN_SHOT_SOUND_FILE,
@@ -894,6 +895,18 @@ class BattleSceneMusicTests(unittest.TestCase):
 
         self.assertEqual(audio.events, [("play", BATTLE_MUSIC_FILE)])
 
+    def test_countdown_sound_plays_once_when_battle_countdown_starts(self):
+        scene, audio = self.make_audio_scene(skip_countdown=False)
+        audio.events.clear()
+
+        scene.update(0.0)
+        scene.update(1.0)
+
+        self.assertEqual(
+            audio.events,
+            [("play_sound", COUNTDOWN_SOUND_FILE)],
+        )
+
     def test_music_starts_when_the_portal_entry_animation_ends(self):
         audio = RecordingAudio()
         scene = make_portal_transition_scene(audio=audio)
@@ -912,7 +925,10 @@ class BattleSceneMusicTests(unittest.TestCase):
         audio.events.clear()
         scene.update(3.0)
 
-        self.assertEqual(audio.events, [])
+        self.assertEqual(
+            audio.events,
+            [("play_sound", COUNTDOWN_SOUND_FILE)],
+        )
 
     def test_music_continues_through_wave_advances(self):
         scene, audio = self.make_audio_scene(total_waves=2)
@@ -1051,7 +1067,10 @@ class BattleSceneMusicTests(unittest.TestCase):
         audio.events.clear()
         scene.update(3.0)
 
-        self.assertEqual(audio.events, [])
+        self.assertEqual(
+            audio.events,
+            [("play_sound", COUNTDOWN_SOUND_FILE)],
+        )
 
 
 class BattleSceneShotSoundTests(unittest.TestCase):

@@ -11,6 +11,7 @@ from audio import (
     BATTLE_MUSIC_FILE,
     BATTLE_PORTAL_EXIT_SOUND_FILE,
     BOOM_SOUND_FILE,
+    COUNTDOWN_SOUND_FILE,
     DAMAGE_SOUND_FILE,
     DEFEAT_MUSIC_FILE,
     MACHINE_GUN_SHOT_SOUND_FILE,
@@ -240,6 +241,7 @@ class BattleScene:
         self._wave_music_started = False
         self.initial_player_position = (player.x, player.y)
         self.portal_transition_active = bool(portal_transition)
+        self._countdown_sound_pending = not self.portal_transition_active
         self.portal_transition_elapsed = 0.0
         self.portal_fade_active = False
         self.portal_fade_elapsed = 0.0
@@ -286,6 +288,7 @@ class BattleScene:
         self.wave_banner_text = ""
         self.wave_banner_remaining = 0.0
         self.start_countdown_remaining = BATTLE_START_COUNTDOWN_SECONDS
+        self._countdown_sound_pending = True
         self.waves_cleared = False
         self.elapsed_time = 0.0
         self.reached_wave = 1
@@ -329,6 +332,10 @@ class BattleScene:
     def _play_damage_sound(self):
         if self.audio is not None:
             self.audio.play_sound(DAMAGE_SOUND_FILE)
+
+    def _play_countdown_sound(self):
+        if self.audio is not None:
+            self.audio.play_sound(COUNTDOWN_SOUND_FILE)
 
     def _apply_player_max_hp(self):
         """Set the player's HP to the value defined for this difficulty."""
@@ -1117,6 +1124,7 @@ class BattleScene:
         self.portal_camera_pan_active = False
         self.portal_transition_active = False
         self.start_countdown_remaining = BATTLE_START_COUNTDOWN_SECONDS
+        self._countdown_sound_pending = True
         self._start_battle_music()
 
     def _update_portal_transition(self, delta_time):
@@ -1158,6 +1166,9 @@ class BattleScene:
             self._update_portal_transition(delta_time)
             return
         if self.is_counting_down:
+            if self._countdown_sound_pending:
+                self._countdown_sound_pending = False
+                self._play_countdown_sound()
             self.start_countdown_remaining = max(
                 0.0,
                 self.start_countdown_remaining - delta_time,

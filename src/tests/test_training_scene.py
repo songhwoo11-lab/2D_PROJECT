@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import call, patch
 
 from audio import (
+    COUNTDOWN_SOUND_FILE,
     TARGET_CORRECT_SOUND_FILE,
     TRAINING_END_SOUND_FILE,
     TRAINING_MUSIC_FILE,
@@ -520,11 +521,21 @@ class TrainingSceneMusicTests(unittest.TestCase):
 
         self.assertEqual(audio.events, [])
         scene.update(2.9)
-        self.assertEqual(audio.events, [])
+        self.assertEqual(
+            audio.events,
+            [("play_sound", COUNTDOWN_SOUND_FILE)],
+        )
 
         scene.update(0.2)
+        scene.update(0.1)
 
-        self.assertEqual(audio.events, [("play", TRAINING_MUSIC_FILE)])
+        self.assertEqual(
+            audio.events,
+            [
+                ("play_sound", COUNTDOWN_SOUND_FILE),
+                ("play", TRAINING_MUSIC_FILE),
+            ],
+        )
 
     def test_pause_resumes_music_without_restarting_it(self):
         scene, audio = self.make_scene()

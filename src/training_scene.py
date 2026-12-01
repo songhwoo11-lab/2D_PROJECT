@@ -6,6 +6,7 @@ import random
 import pico2d
 
 from audio import (
+    COUNTDOWN_SOUND_FILE,
     TARGET_CORRECT_SOUND_FILE,
     TRAINING_END_SOUND_FILE,
     TRAINING_MUSIC_FILE,
@@ -172,6 +173,7 @@ class TrainingScene:
         self._reward_coins = 0
         self.phase = "countdown"
         self.countdown_remaining = 3.0
+        self._countdown_sound_pending = True
         self.time_remaining = 60.0
         self.finish_timer = 2.0
 
@@ -239,6 +241,9 @@ class TrainingScene:
         self.shot_result_timer = max(0.0, self.shot_result_timer - delta_time)
 
         if self.phase == "countdown":
+            if self._countdown_sound_pending:
+                self._countdown_sound_pending = False
+                self._play_sound(COUNTDOWN_SOUND_FILE)
             self.countdown_remaining = max(0.0, self.countdown_remaining - delta_time)
             if self.countdown_remaining <= 0.0:
                 self.phase = "playing"
