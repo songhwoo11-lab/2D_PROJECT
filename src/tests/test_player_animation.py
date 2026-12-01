@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from game_config import PLAYER_INVULNERABILITY_SECONDS
@@ -272,6 +273,20 @@ class PlayerAnimationDrawTests(unittest.TestCase):
 
         flash_image.draw.assert_called_once_with(0.0, 0.0, 30.0, 30.0)
         sheet.clip_composite_draw.assert_not_called()
+
+    def test_incomplete_animation_sheet_falls_back_to_the_static_player_image(self):
+        image = MagicMock()
+        player = Player(
+            0.0,
+            0.0,
+            image=image,
+            animation_sheet=SimpleNamespace(clip_composite_draw=None),
+            radius=15,
+        )
+
+        player.draw()
+
+        image.draw.assert_called_once_with(0.0, 0.0, 30.0, 30.0)
 
 
 if __name__ == "__main__":

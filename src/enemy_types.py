@@ -20,6 +20,10 @@ from explosion import Explosion, ExplosionTarget
 from game_config import DISTANCE_EPSILON
 
 
+def _supports_animation_sheet(animation_sheet):
+    return callable(getattr(animation_sheet, "clip_composite_draw", None))
+
+
 # 기본 적이 생성될 때 10% 확률로 부활하도록 내장한다.
 BASIC_ENEMY_REVIVE_CHANCE = 0.10
 BASIC_ENEMY_REVIVE_DELAY_SECONDS = 1.0
@@ -252,7 +256,7 @@ class BasicEnemy(Enemy):
 
     @property
     def _animation_enabled(self):
-        return hasattr(self.animation_sheet, "clip_composite_draw")
+        return _supports_animation_sheet(self.animation_sheet)
 
     @property
     def animation_frame_rect(self):
@@ -662,7 +666,7 @@ class TankerEnemy(Enemy):
 
     @property
     def _animation_enabled(self):
-        return hasattr(self.animation_sheet, "clip_composite_draw")
+        return _supports_animation_sheet(self.animation_sheet)
 
     @property
     def animation_frame_rect(self):
@@ -1626,6 +1630,8 @@ class AssassinEnemy(Enemy):
             "clip_composite_draw",
             None,
         )
+        if not callable(clip_composite_draw):
+            clip_composite_draw = None
         source = self.animation_sheet if clip_composite_draw is not None else self.image
         if source is None:
             raise RuntimeError("AssassinEnemy.draw requires a loaded enemy image")
@@ -1749,7 +1755,7 @@ class ArcherEnemy(Enemy):
 
     @property
     def _animation_enabled(self):
-        return hasattr(self.animation_sheet, "clip_composite_draw")
+        return _supports_animation_sheet(self.animation_sheet)
 
     @property
     def animation_frame_rect(self):
@@ -2144,7 +2150,7 @@ class ExplosiveEnemy(Enemy):
 
     @property
     def _animation_enabled(self):
-        return hasattr(self.animation_sheet, "clip_composite_draw")
+        return _supports_animation_sheet(self.animation_sheet)
 
     @property
     def animation_frame_rect(self):

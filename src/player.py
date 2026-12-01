@@ -402,8 +402,13 @@ class Player:
     def _draw_animation_sheet(self, x, y, angle, size, opacity):
         sheet = self.animation_sheet
         clip_composite_draw = getattr(sheet, "clip_composite_draw", None)
-        if clip_composite_draw is None:
-            self._draw_image(sheet, x, y, angle, size, opacity)
+        if not callable(clip_composite_draw):
+            fallback_image = (
+                sheet if callable(getattr(sheet, "draw", None)) else self.image
+            )
+            if fallback_image is None:
+                raise RuntimeError("Player.draw requires a loaded player image")
+            self._draw_image(fallback_image, x, y, angle, size, opacity)
             return
         left, bottom, width, height = self.animation_frame_rect
         flip = "h" if self.facing_left else ""

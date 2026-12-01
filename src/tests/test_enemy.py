@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import call, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, call, patch
 
 import game_world
 from bullet import Bullet
@@ -60,6 +61,7 @@ from enemy_types import (
     BasicEnemy,
     ExplosiveAnimation,
     ExplosiveEnemy,
+    TankerEnemy,
 )
 from game_config import BULLET_SIZE
 
@@ -553,6 +555,23 @@ class AssassinStealthTests(unittest.TestCase):
                 call("assassin-texture", *ENEMY_WHITE_TINT),
             ],
         )
+
+    def test_assassin_falls_back_when_animation_clip_is_not_callable(self):
+        image = MagicMock()
+        image.texture = "assassin-texture"
+        self.assassin.x = self.player.x
+        self.assassin.image = image
+        self.assassin.animation_sheet = SimpleNamespace(
+            clip_composite_draw="not callable"
+        )
+        self.assassin.draw_rectangle = lambda *args: None
+
+        with patch("enemy_types.pico2d.SDL_SetTextureBlendMode", return_value=0), patch(
+            "enemy_types.pico2d.SDL_SetTextureAlphaMod", return_value=0
+        ):
+            self.assassin.draw()
+
+        image.draw.assert_called_once()
 
     def test_opacity_is_maximal_when_health_bar_is_visible(self):
         self.assassin.x = self.player.x - AssassinEnemy.HEALTH_BAR_DISTANCE
@@ -1355,6 +1374,65 @@ class BasicAnimationTests(unittest.TestCase):
     def move_player_to_contact(self):
         self.player.x = self.enemy.radius + self.player.radius
         self.player.y = self.enemy.y
+
+    def test_non_callable_animation_renderers_disable_enemy_sheet_animations(self):
+        broken_sheet = SimpleNamespace(clip_composite_draw=None)
+        player = FakePlayer()
+        enemies = (
+            BasicEnemy(
+                0.0,
+                0.0,
+                image=FakeAssassinImage(),
+                player=player,
+                draw_rectangle=lambda *args: None,
+                animation_sheet=broken_sheet,
+            ),
+            TankerEnemy(
+                0.0,
+                0.0,
+                image=FakeAssassinImage(),
+                player=player,
+                draw_rectangle=lambda *args: None,
+                animation_sheet=broken_sheet,
+            ),
+            ArcherEnemy(
+                0.0,
+                0.0,
+                image=FakeAssassinImage(),
+                player=player,
+                draw_rectangle=lambda *args: None,
+                arrow_image=None,
+                animation_sheet=broken_sheet,
+            ),
+            ExplosiveEnemy(
+                0.0,
+                0.0,
+                image=FakeAssassinImage(),
+                player=player,
+                draw_rectangle=lambda *args: None,
+                animation_sheet=broken_sheet,
+            ),
+        )
+
+        for enemy in enemies:
+            with self.subTest(enemy=type(enemy).__name__):
+                self.assertFalse(enemy._animation_enabled)
+
+    def test_basic_enemy_attack_is_not_blocked_by_a_broken_animation_sheet(self):
+        player = FakePlayer()
+        player.x = 0.0
+        enemy = BasicEnemy(
+            0.0,
+            0.0,
+            image=FakeAssassinImage(),
+            player=player,
+            draw_rectangle=lambda *args: None,
+            animation_sheet=SimpleNamespace(clip_composite_draw=None),
+        )
+
+        enemy.update(0.0)
+
+        self.assertEqual(player.damage_taken, [enemy.attack_damage])
 
     def test_walk_advances_frames_on_the_configured_interval(self):
         self.enemy.update(0.1)
