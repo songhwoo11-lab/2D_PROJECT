@@ -2,10 +2,16 @@
 
 import math
 
+import pico2d
+
 import game_world
 from game_config import BULLET_SIZE, BULLET_SPEED, PISTOL_DAMAGE, WORLD_HEIGHT, WORLD_WIDTH
 from enemy import Enemy
 from shot_result import HitResult, damage_for_result, roll_hit_result
+
+
+BULLET_TRAIL_LENGTH = 18.0
+BULLET_TRAIL_COLOR = (255, 210, 135, 150)
 
 
 class Bullet:
@@ -69,6 +75,15 @@ class Bullet:
         if self.image is None:
             raise RuntimeError("Bullet.draw requires a loaded bullet image")
         x, y = self._screen_position or (self.x, self.y)
+        tail_x = x - math.cos(self.angle) * BULLET_TRAIL_LENGTH
+        tail_y = y - math.sin(self.angle) * BULLET_TRAIL_LENGTH
+        pico2d.draw_line(
+            tail_x,
+            tail_y,
+            x,
+            y,
+            *BULLET_TRAIL_COLOR,
+        )
         self.image.rotate_draw(
             self.angle - math.pi / 4,
             x,

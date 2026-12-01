@@ -2111,6 +2111,7 @@ class ExplosiveEnemy(Enemy):
         on_explode=None,
         draw_circle=None,
         animation_sheet=None,
+        on_explosion_effect=None,
     ):
         super().__init__(
             x,
@@ -2121,6 +2122,7 @@ class ExplosiveEnemy(Enemy):
             draw_rectangle=draw_rectangle,
         )
         self.on_explode = on_explode
+        self.on_explosion_effect = on_explosion_effect
         self.draw_circle = draw_circle
         self.animation_sheet = animation_sheet
         self.facing_left = False
@@ -2434,24 +2436,26 @@ class ExplosiveEnemy(Enemy):
         ):
             damage *= EXPLOSIVE_PLAYER_KILL_ENEMY_DAMAGE_MULTIPLIER
         if target is ExplosionTarget.PLAYER_ONLY:
+            explosion_radius = self.PLAYER_ATTACK_RADIUS
             self._apply_explosion(
                 target,
                 x,
                 y,
-                self.PLAYER_ATTACK_RADIUS,
+                explosion_radius,
                 damage,
                 player=self.player,
             )
         else:
+            explosion_radius = self.DEATH_EXPLOSION_RADIUS
             self._apply_explosion(
                 ExplosionTarget.ENEMIES_ONLY,
                 x,
                 y,
-                self.DEATH_EXPLOSION_RADIUS,
+                explosion_radius,
                 damage,
                 player=None,
             )
-        self._notify_explosion()
+        self._notify_explosion(x, y, explosion_radius)
 
     def _apply_explosion(self, target, x, y, radius, damage, player=None):
         explosion = Explosion(
@@ -2473,9 +2477,11 @@ class ExplosiveEnemy(Enemy):
         )
         explosion.apply(enemies=enemies)
 
-    def _notify_explosion(self):
+    def _notify_explosion(self, x, y, radius):
         if self.on_explode is not None:
             self.on_explode()
+        if self.on_explosion_effect is not None:
+            self.on_explosion_effect(x, y, radius)
 
     def _update_facing(self, direction_x):
         if abs(direction_x) <= DISTANCE_EPSILON:
@@ -2570,6 +2576,7 @@ def create_enemy(
     explosive_animation_sheet=None,
     archer_animation_sheet=None,
     tanker_animation_sheet=None,
+    on_explosion_effect=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -2588,6 +2595,8 @@ def create_enemy(
     if enemy_type is EnemyType.EXPLOSIVE:
         if on_explode is not None:
             kwargs["on_explode"] = on_explode
+        if on_explosion_effect is not None:
+            kwargs["on_explosion_effect"] = on_explosion_effect
         if draw_circle is not None:
             kwargs["draw_circle"] = draw_circle
         kwargs["animation_sheet"] = explosive_animation_sheet

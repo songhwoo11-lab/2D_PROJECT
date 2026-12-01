@@ -78,11 +78,16 @@ from weapon import (
     MACHINE_GUN_GUN_ID,
     RIFLE_GUN_ID,
 )
+from visual_effects import TimedCircleEffect
 
 
 SHOT_FEEDBACK_DURATION = 0.8
 SHOT_FEEDBACK_COLOR = (255, 255, 255)
 SHOT_FEEDBACK_FONT_SIZE = 48
+MUZZLE_FLASH_SECONDS = 0.08
+BULLET_IMPACT_SECONDS = 0.18
+EXPLOSION_EFFECT_SECONDS = 0.38
+PICKUP_COLLECT_EFFECT_SECONDS = 0.28
 WAVE_BANNER_SECONDS = 2.5
 WAVE_STRENGTH_BANNER_SECONDS = 3.5
 BATTLE_START_COUNTDOWN_SECONDS = 3.0
@@ -264,6 +269,7 @@ class BattleScene:
         self.show_hitboxes = False
         self.show_assassin_reveal_range = False
         self.shot_feedbacks = []
+        self.visual_effects = []
         self.random_source = random_source or random.Random()
         self.total_waves_setting = total_waves
         self.wave_spawn_rate_setting = wave_spawn_rate
@@ -314,6 +320,7 @@ class BattleScene:
     def close(self):
         self._set_render_scale(1.0)
         self.camera.reset_zoom()
+        self.visual_effects.clear()
         game_world.clear()
 
     def _apply_player_max_hp(self):
@@ -344,6 +351,7 @@ class BattleScene:
             self.enemy_draw_rectangle,
             arrow_image=self.arrow_image,
             on_explode=self._play_boom_sound,
+            on_explosion_effect=self._show_explosion_effect,
             draw_circle=self.enemy_draw_circle,
             grave_image=self.grave_image,
             revive_random_source=self.revive_random_source,
@@ -540,6 +548,7 @@ class BattleScene:
             pickup.update(delta_time)
             if pickup.can_collect(self.player):
                 if self.gun.add_reserve_ammo(pickup.amount) > 0:
+                    self._show_pickup_effect(pickup)
                     continue
             remaining.append(pickup)
         self.pickups = remaining
@@ -548,6 +557,7 @@ class BattleScene:
             pickup.update(delta_time)
             if pickup.can_collect(self.player):
                 if self.player.heal(pickup.amount) > 0:
+                    self._show_pickup_effect(pickup)
                     continue
             remaining_health.append(pickup)
         self.health_pickups = remaining_health
@@ -556,9 +566,92 @@ class BattleScene:
             pickup.update(delta_time)
             if pickup.can_collect(self.player):
                 if self.gun.apply_cooling_item():
+                    self._show_pickup_effect(pickup)
                     continue
             remaining_cooling.append(pickup)
         self.cooling_pickups = remaining_cooling
+
+    def _show_muzzle_flash(self, x, y):
+        self.visual_effects.extend(
+            (
+                TimedCircleEffect(
+                    x,
+                    y,
+                    MUZZLE_FLASH_SECONDS,
+                    7,
+                    15,
+                    (255, 170, 35, 245),
+                    filled=True,
+                ),
+                TimedCircleEffect(
+                    x,
+                    y,
+                    MUZZLE_FLASH_SECONDS * 0.65,
+                    3,
+                    7,
+                    (255, 245, 180, 255),
+                    filled=True,
+                ),
+            )
+        )
+
+    def _show_bullet_impact(self, target):
+        self.visual_effects.append(
+            TimedCircleEffect(
+                target.x,
+                target.y,
+                BULLET_IMPACT_SECONDS,
+                3,
+                18,
+                (255, 230, 120, 230),
+            )
+        )
+
+    def _show_explosion_effect(self, x, y, radius):
+        self.visual_effects.extend(
+            (
+                TimedCircleEffect(
+                    x,
+                    y,
+                    EXPLOSION_EFFECT_SECONDS,
+                    8,
+                    radius,
+                    (255, 75, 25, 230),
+                ),
+                TimedCircleEffect(
+                    x,
+                    y,
+                    EXPLOSION_EFFECT_SECONDS * 0.7,
+                    4,
+                    radius * 0.72,
+                    (255, 215, 70, 220),
+                ),
+            )
+        )
+
+    def _show_pickup_effect(self, pickup):
+        self.visual_effects.append(
+            TimedCircleEffect(
+                pickup.x,
+                pickup.y,
+                PICKUP_COLLECT_EFFECT_SECONDS,
+                4,
+                32,
+                (100, 255, 180, 225),
+            )
+        )
+
+    def _update_visual_effects(self, delta_time):
+        for effect in self.visual_effects:
+            effect.update(delta_time)
+        self.visual_effects = [
+            effect for effect in self.visual_effects if not effect.is_finished
+        ]
+
+    def _draw_visual_effects(self):
+        draw_circle = self.enemy_draw_circle or pico2d.draw_circle
+        for effect in self.visual_effects:
+            effect.draw(self.camera, draw_circle)
 
     def _alive_enemy_count(self):
         return sum(
@@ -892,6 +985,7 @@ class BattleScene:
         self.mouse_held = False
         self._mouse_pressed = False
         self.gun_recoil_remaining = 0.0
+        self.visual_effects.clear()
         self.show_attack_ranges = False
         self.show_explosion_radii = False
         self.show_hitboxes = False
@@ -1070,6 +1164,7 @@ class BattleScene:
             for x, y, label, remaining in self.shot_feedbacks
             if remaining > delta_time
         ]
+        self._update_visual_effects(delta_time)
         self.gun.update(delta_time)
         self._update_gun_recoil(delta_time)
         move_x = int("d" in self.keys) - int("a" in self.keys)
@@ -1120,14 +1215,15 @@ class BattleScene:
         if fired:
             self.gun_recoil_remaining = GUN_RECOIL_RECOVERY_SECONDS
             self._play_shot_sound()
+            muzzle_offset = PLAYER_RADIUS + 28
+            muzzle_x = self.player.x + math.cos(self.player.aim_angle) * muzzle_offset
+            muzzle_y = self.player.y + math.sin(self.player.aim_angle) * muzzle_offset
+            self._show_muzzle_flash(muzzle_x, muzzle_y)
             if self.bullet_image is not None:
-                muzzle_offset = PLAYER_RADIUS + 28
                 game_world.add_object(
                     Bullet(
-                        self.player.x
-                        + math.cos(self.player.aim_angle) * muzzle_offset,
-                        self.player.y
-                        + math.sin(self.player.aim_angle) * muzzle_offset,
+                        muzzle_x,
+                        muzzle_y,
                         self.player.aim_angle,
                         self.bullet_image,
                         damage=self.gun.effective_damage,
@@ -1170,6 +1266,7 @@ class BattleScene:
             if bullet.hit_target is None or bullet.hit_result is None:
                 continue
             target = bullet.hit_target
+            self._show_bullet_impact(target)
             self.shot_feedbacks.append(
                 (
                     target.x - target.radius,
@@ -1325,6 +1422,7 @@ class BattleScene:
         if self._selected_gun_image() is not None:
             self._draw_gun()
         self._draw_player_on_top_if_dying()
+        self._draw_visual_effects()
         self._set_render_scale(1.0)
         if self.hud_font is None:
             raise RuntimeError("BattleScene.draw requires a loaded HUD font")
