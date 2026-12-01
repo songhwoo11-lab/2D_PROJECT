@@ -742,9 +742,8 @@ class AssassinAttackTests(unittest.TestCase):
             self.assassin.attack_interval,
         )
 
-    def test_melee_does_not_trigger_just_outside_old_contact_range(self):
-        contact_distance = self.assassin.radius + self.player.radius
-        self.player.x = contact_distance + 1.0
+    def test_melee_does_not_trigger_just_outside_100px_range(self):
+        self.player.x = 101.0
 
         self.assassin.update(0.05)
 
@@ -1400,12 +1399,13 @@ class BasicAnimationTests(unittest.TestCase):
         self.enemy.update(0.02)
         self.assertEqual(self.player.damage_taken, [self.enemy.attack_damage])
 
-    def test_basic_attack_starts_immediately_at_contact(self):
-        self.player.x = self.enemy.radius + self.player.radius + 10.0
+    def test_basic_attack_starts_at_100px_range(self):
+        self.enemy.move_speed = 0.0
+        self.player.x = 101.0
         self.enemy.update(0.016)
         self.assertFalse(self.enemy.is_basic_attack_animating)
 
-        self.move_player_to_contact()
+        self.player.x = 100.0
         self.enemy.update(0.016)
 
         self.assertTrue(self.enemy.is_basic_attack_animating)

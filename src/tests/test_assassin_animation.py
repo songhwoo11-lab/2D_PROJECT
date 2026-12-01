@@ -146,32 +146,23 @@ class AssassinAnimationTests(unittest.TestCase):
 
         self.assertEqual(self.player.damage_taken, [self.assassin.attack_damage])
 
-    def test_basic_attack_hits_at_the_extended_range(self):
+    def test_basic_attack_hits_at_100px_range(self):
         self.assassin.x = self.player.x - (
             self.assassin.radius + self.player.radius
         )
         self.assassin.update(0.016)
-        self.player.x = self.assassin.x + (
-            self.assassin.radius
-            + self.player.radius
-            + self.assassin.BASIC_ATTACK_HIT_RANGE_BONUS
-        )
+        self.player.x = self.assassin.x + 100.0
 
         self.assassin.update(0.3)
 
         self.assertEqual(self.player.damage_taken, [self.assassin.attack_damage])
 
-    def test_basic_attack_does_not_hit_beyond_the_extended_range(self):
+    def test_basic_attack_does_not_hit_beyond_100px_range(self):
         self.assassin.x = self.player.x - (
             self.assassin.radius + self.player.radius
         )
         self.assassin.update(0.016)
-        self.player.x = self.assassin.x + (
-            self.assassin.radius
-            + self.player.radius
-            + self.assassin.BASIC_ATTACK_HIT_RANGE_BONUS
-            + 1.0
-        )
+        self.player.x = self.assassin.x + 101.0
 
         self.assassin.update(0.3)
 
@@ -185,10 +176,8 @@ class AssassinAnimationTests(unittest.TestCase):
 
         self.assertEqual(self.player.damage_taken, [])
 
-    def test_walk_switches_to_attack_as_soon_as_player_is_in_melee_range(self):
-        self.assassin.x = self.player.x - (
-            self.assassin.radius + self.player.radius
-        )
+    def test_walk_switches_to_attack_at_100px_range(self):
+        self.assassin.x = self.player.x - 100.0
         self.assassin._attack_cooldown_remaining = 1.0
 
         self.assassin.update(0.016)

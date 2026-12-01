@@ -69,6 +69,7 @@ ENEMY_STATS = {
         0.8,
         16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
         ENEMY_DEFAULT_RADIUS,
+        attack_range=100,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
     ),
     EnemyType.EXPLOSIVE: EnemyStats(
@@ -88,6 +89,7 @@ ENEMY_STATS = {
         2.0,
         15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
         ENEMY_DEFAULT_RADIUS * 2,
+        attack_range=150,
     ),
     EnemyType.ASSASSIN: EnemyStats(
         "assassin",
@@ -96,6 +98,7 @@ ENEMY_STATS = {
         0.5,
         18 * KMH_TO_PIXELS_PER_SECOND,  # 18 km/h
         ENEMY_DEFAULT_RADIUS,
+        attack_range=100,
         hitbox_radius=ASSASSIN_HITBOX_RADIUS,
     ),
     EnemyType.ARCHER: EnemyStats(
@@ -326,19 +329,20 @@ class Enemy:
             self._attack_if_ready()
 
     def _move_toward_player(self, delta_time):
-        """Advance toward the player without attacking; True when in contact."""
+        """Advance toward the player; True when inside the attack range."""
         direction_x = self.player.x - self.x
         direction_y = self.player.y - self.y
         distance = math.hypot(direction_x, direction_y)
         contact_distance = self.radius + self.player.radius
-        if distance <= contact_distance + DISTANCE_EPSILON or distance == 0:
+        attack_distance = max(contact_distance, self.stats.attack_range)
+        if distance <= attack_distance + DISTANCE_EPSILON or distance == 0:
             self.velocity_x = 0.0
             self.velocity_y = 0.0
             return True
         self.velocity_x = direction_x / distance
         self.velocity_y = direction_y / distance
         movement = self.move_speed * delta_time
-        travel_distance = min(movement, distance - contact_distance)
+        travel_distance = min(movement, distance - attack_distance)
         self.move_towards(
             self.player.x,
             self.player.y,
@@ -348,7 +352,15 @@ class Enemy:
             self.player.x - self.x,
             self.player.y - self.y,
         )
-        return distance <= contact_distance + DISTANCE_EPSILON
+        return distance <= attack_distance + DISTANCE_EPSILON
+
+    def _is_in_attack_range(self):
+        distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
+        attack_distance = max(
+            self.radius + self.player.radius,
+            self.stats.attack_range,
+        )
+        return distance <= attack_distance + DISTANCE_EPSILON or distance == 0
 
     def _update_attack_cooldown(self, delta_time):
         self._attack_cooldown_remaining = max(

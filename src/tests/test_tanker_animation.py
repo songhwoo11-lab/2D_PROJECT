@@ -246,19 +246,27 @@ class TankerAnimationTests(unittest.TestCase):
         self.assertFalse(self.tanker.is_jump_attack_animating)
         self.assertGreater(self.tanker.x, 0.0)
 
-    def test_melee_attack_requires_contact_inside_1000_diameter_range(self):
-        self.player.x = TANKER_JUMP_ATTACK_TRIGGER_DISTANCE - 1.0
+    def test_melee_attack_hits_within_150px_range(self):
+        self.player.x = 150.0
         self.tanker.move_speed = 0.0
         self.tanker.update(0.01)
-        self.tanker.update(self.tanker.attack_interval)
-        self.assertFalse(self.tanker.is_jump_attack_animating)
-        self.assertFalse(self.tanker.is_basic_attack_animating)
-        self.assertEqual(self.player.damage_taken, [])
-
-        self.player.x = (
-            self.tanker.x + self.tanker.radius + self.player.radius
+        hit_time = (
+            self.tanker.attack_interval
+            / TANKER_ANIMATION_FRAMES_PER_ACTION
+            * TANKER_BASIC_ATTACK_HIT_FRAME
         )
+        self.tanker.update(hit_time - 0.02)
+        self.assertEqual(self.player.damage_taken, [])
+        self.tanker.update(0.02)
+
+        self.assertEqual(self.player.damage_taken, [self.tanker.attack_damage])
+
+    def test_melee_attack_does_not_hit_beyond_150px_range(self):
+        self.player.x = 150.0
+        self.tanker.move_speed = 0.0
         self.tanker.update(0.01)
+        self.player.x = 151.0
+
         hit_time = (
             self.tanker.attack_interval
             / TANKER_ANIMATION_FRAMES_PER_ACTION
@@ -266,7 +274,7 @@ class TankerAnimationTests(unittest.TestCase):
         )
         self.tanker.update(hit_time)
 
-        self.assertEqual(self.player.damage_taken, [self.tanker.attack_damage])
+        self.assertEqual(self.player.damage_taken, [])
 
     def test_jump_attack_starts_outside_1000_diameter_range(self):
         self.player.x = TANKER_JUMP_ATTACK_TRIGGER_DISTANCE + 1.0
