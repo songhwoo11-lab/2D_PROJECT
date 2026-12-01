@@ -488,6 +488,7 @@ class Gun:
         mouse_pressed=False,
         on_reload_started=None,
         on_overheated=None,
+        allow_auto_reload=True,
     ):
         should_reload = (
             mouse_pressed
@@ -495,7 +496,8 @@ class Gun:
             else mouse_held
         )
         if should_reload and not self.infinite_ammo and self.magazine_ammo <= 0:
-            self.start_reload(on_reload_started)
+            if allow_auto_reload:
+                self.start_reload(on_reload_started)
             return False
         if self.fire_mode is FireMode.SINGLE:
             return (

@@ -209,6 +209,7 @@ class BattleScene:
     ):
         self.player = player
         self.gun = gun
+        self.allow_auto_reload = True
         self.background = background
         self.camera = camera or Camera()
         self.gun_image = gun_image
@@ -1269,6 +1270,7 @@ class BattleScene:
                 mouse_pressed=self._mouse_pressed,
                 on_reload_started=self._play_reload_sound,
                 on_overheated=self._play_overheat_sound,
+                allow_auto_reload=self.allow_auto_reload,
             )
         self._mouse_pressed = False
         if fired:

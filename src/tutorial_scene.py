@@ -99,6 +99,7 @@ class TutorialScene(BattleScene):
         kwargs["audio"] = None
         super().__init__(player, gun, background, **kwargs)
         self.audio = audio
+        self.allow_auto_reload = False
 
         self.start_countdown_remaining = 0.0
         self.wave_banner_text = ""

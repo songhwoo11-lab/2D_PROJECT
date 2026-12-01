@@ -95,6 +95,15 @@ class TutorialSceneTests(unittest.TestCase):
 
         self.assertTrue(self.scene.exit_requested)
 
+    def test_empty_magazine_does_not_reload_without_r_key(self):
+        self.scene.gun.magazine_ammo = 0
+
+        self.scene.mouse_down("left")
+        self.scene.update(0.0)
+
+        self.assertFalse(self.scene.gun.reloading)
+        self.assertEqual(self.scene.gun.magazine_ammo, 0)
+
     def test_tutorial_plays_shot_effect_without_battle_music(self):
         audio = RecordingAudio()
         scene = TutorialScene(
