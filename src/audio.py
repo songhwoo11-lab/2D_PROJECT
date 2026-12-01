@@ -9,6 +9,8 @@ import wave
 
 import pico2d
 
+from runtime_paths import resource_root
+
 
 DEFAULT_VOLUME = 50
 MIN_VOLUME = 0
@@ -18,7 +20,7 @@ VOLUME_STEP = 10
 # SDL_mixer uses a 0..128 range for music volume.
 MIXER_MAX_VOLUME = 128
 
-SOUND_DIRECTORY = Path(__file__).resolve().parent.parent / "sound"
+SOUND_DIRECTORY = resource_root() / "sound"
 TITLE_MUSIC_FILE = "title bgm.mp3"
 LOBBY_MUSIC_FILE = "lobby bgm.mp3"
 SHOP_MUSIC_FILE = "shop bgm.mp3"

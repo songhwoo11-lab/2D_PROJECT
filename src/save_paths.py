@@ -1,11 +1,28 @@
 """Game file paths defined by the PRD and directory preparation."""
 
+import os
 from pathlib import Path
+import sys
 
 from game_config import DIFFICULTIES
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-GAMEFILE_DIR = PROJECT_ROOT / "gamefile"
+
+
+def _default_gamefile_dir():
+    if not getattr(sys, "frozen", False):
+        return PROJECT_ROOT / "gamefile"
+
+    app_data = os.environ.get("APPDATA")
+    app_data_root = (
+        Path(app_data)
+        if app_data
+        else Path.home() / "AppData" / "Roaming"
+    )
+    return app_data_root / "2D_PROJECT" / "gamefile"
+
+
+GAMEFILE_DIR = _default_gamefile_dir()
 GUN_DIR = GAMEFILE_DIR / "gun"
 COIN_DIR = GAMEFILE_DIR / "coin"
 PLAYLOG_DIR = GAMEFILE_DIR / "playlog"

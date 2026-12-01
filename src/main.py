@@ -1,7 +1,5 @@
 """Pico2D entry point that runs the lobby and the battle scenes."""
 
-from pathlib import Path
-
 import pico2d
 
 from audio import (
@@ -39,6 +37,7 @@ from lobby_scene import LobbyScene
 from player import Player
 from save_data import default_save_data
 from save_io import SaveDataError, load_save_data_with_report, write_save_data
+from runtime_paths import resource_root
 from shop_scene import ShopScene
 from title_scene import TitleScene
 from training_scene import TrainingScene
@@ -46,7 +45,7 @@ from tutorial_scene import TutorialScene
 from weapon import DEFAULT_GUN_ID, Gun
 
 
-ASSET_DIRECTORY = Path(__file__).resolve().parent.parent / "image"
+ASSET_DIRECTORY = resource_root() / "image"
 LOADING_TEXT = "로딩중..."
 LOADING_BACKGROUND_COLOR = (18, 26, 22, 255)
 LOADING_TEXT_COLOR = (255, 220, 100)
