@@ -600,10 +600,10 @@ class TrainingSceneMusicTests(unittest.TestCase):
 
         self.assertEqual(
             audio.events,
-            [("stop",), ("play_sound", TRAINING_END_SOUND_FILE)],
+            [("stop",)],
         )
 
-    def test_pause_quit_to_lobby_plays_the_finish_sound(self):
+    def test_pause_quit_to_lobby_does_not_play_the_finish_sound(self):
         scene, audio = self.make_scene()
         scene.update(3.0)
         audio.events.clear()
@@ -615,7 +615,7 @@ class TrainingSceneMusicTests(unittest.TestCase):
 
         self.assertEqual(
             audio.events,
-            [("stop",), ("play_sound", TRAINING_END_SOUND_FILE)],
+            [("stop",)],
         )
 
     def test_each_target_hit_plays_the_target_sound(self):

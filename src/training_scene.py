@@ -221,7 +221,6 @@ class TrainingScene:
         self._training_music_started = False
         self._training_music_paused = False
         self.audio.stop()
-        self._play_sound(TRAINING_END_SOUND_FILE)
 
     def update(self, delta_time):
         if self.paused:
@@ -283,6 +282,7 @@ class TrainingScene:
             self.phase = "finished"
             self.finish_timer = 2.0
             self._stop_training_music()
+            self._play_sound(TRAINING_END_SOUND_FILE)
             self._store_training_record()
 
     def _store_training_record(self):
