@@ -10,6 +10,12 @@ from audio import (
     MIN_VOLUME,
     VOLUME_STEP,
 )
+from audio_settings import (
+    AudioSettingsError,
+    default_audio_settings,
+    read_audio_settings,
+    write_audio_settings,
+)
 from battle_record import BattleRecord
 from battle_scene import (
     DEBUG_FONT_SIZE,
@@ -154,6 +160,7 @@ class GameApp:
         self.state = GameState()
         self.save_root = save_root
         self.save_notice = ""
+        self.audio_settings_notice = ""
         self.scene = None
         self.scene_kind = None
         self.lobby_node_key = LOBBY_START_KEY
@@ -345,7 +352,46 @@ class GameApp:
         self.save_notice = result.guidance_text() if result.recovered else ""
         if self.save_notice:
             print("저장 데이터 안내: " + self.save_notice)
+        self.load_audio_settings()
         return result
+
+    def load_audio_settings(self):
+        """Restore saved audio levels, creating a default file on first run."""
+        try:
+            settings = read_audio_settings(self.save_root)
+            if settings is None:
+                settings = default_audio_settings()
+                write_audio_settings(*settings, root=self.save_root)
+            self.audio.set_music_volume(settings[0])
+            self.audio.set_sound_volume(settings[1])
+            self.audio_settings_notice = ""
+            return True
+        except AudioSettingsError as error:
+            defaults = default_audio_settings()
+            self.audio.set_music_volume(defaults[0])
+            self.audio.set_sound_volume(defaults[1])
+            self.audio_settings_notice = (
+                "사운드 설정을 불러올 수 없습니다: {}".format(error)
+            )
+            print("사운드 설정 안내: " + self.audio_settings_notice)
+            return False
+
+    def save_audio_settings(self):
+        """Persist current audio levels and report write failures."""
+        try:
+            write_audio_settings(
+                self.audio.music_volume,
+                self.audio.sound_volume,
+                root=self.save_root,
+            )
+        except AudioSettingsError as error:
+            self.audio_settings_notice = (
+                "사운드 설정을 저장할 수 없습니다: {}".format(error)
+            )
+            print("사운드 설정 안내: " + self.audio_settings_notice)
+            return False
+        self.audio_settings_notice = ""
+        return True
 
     def save_progress(self):
         """Persist the current state, reporting write failures clearly."""
@@ -782,16 +828,20 @@ class GameApp:
         self.open_exit_confirmation()
 
     def set_music_volume(self, volume):
-        return self.audio.set_music_volume(volume)
+        volume = self.audio.set_music_volume(volume)
+        self.save_audio_settings()
+        return volume
 
     def set_sound_volume(self, volume):
-        return self.audio.set_sound_volume(volume)
+        volume = self.audio.set_sound_volume(volume)
+        self.save_audio_settings()
+        return volume
 
     def change_music_volume(self, amount):
-        return self.audio.change_music_volume(amount)
+        return self.set_music_volume(self.audio.music_volume + amount)
 
     def change_sound_volume(self, amount):
-        return self.audio.change_sound_volume(amount)
+        return self.set_sound_volume(self.audio.sound_volume + amount)
 
     def open_exit_confirmation(self):
         if self.exit_confirmation_open:

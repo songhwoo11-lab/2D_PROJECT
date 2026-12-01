@@ -26,6 +26,7 @@ GAMEFILE_DIR = _default_gamefile_dir()
 GUN_DIR = GAMEFILE_DIR / "gun"
 COIN_DIR = GAMEFILE_DIR / "coin"
 PLAYLOG_DIR = GAMEFILE_DIR / "playlog"
+SETTINGS_DIR = GAMEFILE_DIR / "settings"
 
 GUNS_PATH = GUN_DIR / "getGuns.txt"
 UPGRADE_PATH = GUN_DIR / "LvGuns.txt"
@@ -34,6 +35,7 @@ BEST_LOG_PATH = PLAYLOG_DIR / "BestLog.txt"
 RECENT_LOG_PATH = PLAYLOG_DIR / "latelyLog.txt"
 TRAINING_LOG_PATH = PLAYLOG_DIR / "trainingLog.txt"
 DIFFICULTY_PATH = PLAYLOG_DIR / "difficulty.txt"
+AUDIO_SETTINGS_PATH = SETTINGS_DIR / "audio.txt"
 # 난이도별 전투 기록: 사용한 총 / 클리어한 웨이브 / 클리어한 시간.
 RECORDS_PATHS = {
     difficulty: PLAYLOG_DIR / "records_{}.txt".format(difficulty)
@@ -44,13 +46,25 @@ RECORDS_PATHS = {
 def ensure_gamefile_directories(root=None):
     """Create the game file directories and return the base directory."""
     base = Path(root) if root is not None else GAMEFILE_DIR
-    for directory in (base / "gun", base / "coin", base / "playlog"):
+    for directory in (
+        base / "gun",
+        base / "coin",
+        base / "playlog",
+        base / "settings",
+    ):
         directory.mkdir(parents=True, exist_ok=True)
     return base
 
 
+def audio_settings_path(root=None):
+    """Return the path to the persistent music and SFX volume settings."""
+    if root is None:
+        return AUDIO_SETTINGS_PATH
+    return Path(root) / "settings" / "audio.txt"
+
+
 def gamefile_paths(root=None):
-    """Return all game file paths under the given gamefile root."""
+    """Return all progression-save paths under the given gamefile root."""
     base = Path(root) if root is not None else GAMEFILE_DIR
     result = {
         "guns": base / "gun" / "getGuns.txt",

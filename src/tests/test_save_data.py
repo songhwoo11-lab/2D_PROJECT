@@ -683,7 +683,7 @@ class SavePathsTests(unittest.TestCase):
             root = ensure_gamefile_directories(temp_dir)
 
             self.assertEqual(root, Path(temp_dir))
-            for name in ("gun", "coin", "playlog"):
+            for name in ("gun", "coin", "playlog", "settings"):
                 self.assertTrue((Path(temp_dir) / name).is_dir())
 
     def test_gamefile_paths_accepts_a_custom_root(self):

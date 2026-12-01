@@ -14,6 +14,7 @@ from audio import (
     TITLE_MUSIC_FILE,
     VOLUME_STEP,
 )
+from audio_settings import read_audio_settings
 from battle_record import BattleRecord
 from battle_scene import BattleResult
 from game_config import (
@@ -62,6 +63,7 @@ from main import (
     VOLUME_SETTINGS_TITLE,
     VOLUME_SETTINGS_TITLE_Y,
 )
+from save_paths import audio_settings_path
 from save_data import BestLog, SaveData, default_save_data
 from save_io import SaveDataError, load_save_data, write_save_data
 from shop import GUN_SHOP_ORDER
@@ -893,6 +895,43 @@ class ShopEconomyIntegrationTests(unittest.TestCase):
 
 
 class SaveStartupIntegrationTests(unittest.TestCase):
+    def test_audio_settings_are_created_saved_and_restored(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = make_app(save_root=temp_dir)
+            with patch.dict(os.environ, {}, clear=True):
+                app.load_progress()
+
+            self.assertEqual(app.audio.music_volume, DEFAULT_VOLUME)
+            self.assertEqual(app.audio.sound_volume, DEFAULT_VOLUME)
+            self.assertEqual(
+                read_audio_settings(temp_dir),
+                (DEFAULT_VOLUME, DEFAULT_VOLUME),
+            )
+
+            app.set_music_volume(20)
+            app.change_sound_volume(-10)
+
+            restarted = make_app(save_root=temp_dir)
+            with patch.dict(os.environ, {}, clear=True):
+                restarted.load_progress()
+
+            self.assertEqual(restarted.audio.music_volume, 20)
+            self.assertEqual(restarted.audio.sound_volume, DEFAULT_VOLUME - 10)
+
+    def test_invalid_audio_settings_use_defaults_and_show_notice(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = audio_settings_path(temp_dir)
+            path.parent.mkdir(parents=True)
+            path.write_text("invalid\n", encoding="utf-8")
+            app = make_app(save_root=temp_dir)
+
+            with patch.dict(os.environ, {}, clear=True):
+                app.load_progress()
+
+            self.assertEqual(app.audio.music_volume, DEFAULT_VOLUME)
+            self.assertEqual(app.audio.sound_volume, DEFAULT_VOLUME)
+            self.assertIn("사운드 설정을 불러올 수 없습니다", app.audio_settings_notice)
+
     def test_load_progress_applies_saved_state_to_scenes(self):
         data = SaveData(
             acquired_guns=[False, True, False],
@@ -1051,12 +1090,14 @@ class SaveExitIntegrationTests(unittest.TestCase):
 
 class ExitConfirmationTests(unittest.TestCase):
     def setUp(self):
-        self.app = make_app()
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.app = make_app(save_root=self.temp_dir.name)
         self.app.switch_scene("lobby")
 
     def tearDown(self):
         if self.app.scene is not None:
             self.app.scene.close()
+        self.temp_dir.cleanup()
 
     def test_no_button_closes_the_dialog_and_keeps_the_game_running(self):
         self.app.open_exit_confirmation()
