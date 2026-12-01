@@ -512,7 +512,6 @@ class GameApp:
             unselected_slot_image=self.assets.get("shop_unselected_slot_image"),
             records_background=self.assets.get("records_background"),
             records_book_image=self.assets.get("records_book_image"),
-            notice=self.save_notice,
             audio=self.audio,
         )
 

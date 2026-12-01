@@ -888,7 +888,7 @@ class SaveStartupIntegrationTests(unittest.TestCase):
             self.assertEqual(app.state.upgrade_level("rifle"), 4)
             self.assertEqual(app.state.selected_gun, "rifle")
             self.assertIs(app.scene.state, app.state)
-            self.assertEqual(app.scene.notice, "")
+            self.assertEqual(app.save_notice, "")
             app.scene.close()
 
     def test_last_played_difficulty_is_restored_on_the_next_gun_screen(self):
@@ -926,7 +926,7 @@ class SaveStartupIntegrationTests(unittest.TestCase):
             )
             restarted.scene.close()
 
-    def test_recovery_notice_is_kept_for_the_lobby(self):
+    def test_recovery_notice_is_not_attached_to_the_lobby_scene(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             write_save_data(default_save_data(), temp_dir)
             from save_paths import gamefile_paths
@@ -940,7 +940,7 @@ class SaveStartupIntegrationTests(unittest.TestCase):
             app.switch_scene("lobby")
 
             self.assertIn("coins.txt", app.save_notice)
-            self.assertEqual(app.scene.notice, app.save_notice)
+            self.assertFalse(hasattr(app.scene, "notice"))
             app.scene.close()
 
 

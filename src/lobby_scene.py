@@ -223,7 +223,6 @@ class LobbyScene:
         unselected_slot_image=None,
         records_background=None,
         records_book_image=None,
-        notice=None,
         audio=None,
     ):
         self.player = player
@@ -236,7 +235,6 @@ class LobbyScene:
         self.unselected_slot_image = unselected_slot_image
         self.records_background = records_background
         self.records_book_image = records_book_image
-        self.notice = notice or ""
         self.audio = audio
         self.keys = set()
         self.mouse_screen_x = SCREEN_WIDTH / 2
@@ -363,14 +361,6 @@ class LobbyScene:
                 "LOBBY",
                 (255, 255, 255),
             )
-            if self.notice:
-                draw_text_at_center(
-                    self.hud_font,
-                    SCREEN_WIDTH / 2,
-                    SCREEN_HEIGHT - 110,
-                    self.notice,
-                    (255, 190, 90),
-                )
         self._draw_location_labels()
         if self.panel == "records":
             self._draw_records_panel(draw_rectangle)
