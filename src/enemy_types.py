@@ -7,6 +7,7 @@ from enum import Enum
 import pico2d
 
 from arrow import Arrow
+from animation_timing import advance_looping_frame, frame_from_elapsed
 import game_world
 from enemy import (
     ASSASSIN_SPRITE_SCALE,
@@ -396,25 +397,23 @@ class BasicEnemy(Enemy):
             1e-9,
             self._animation_duration / BASIC_ANIMATION_FRAMES_PER_ACTION,
         )
-        self._animation_frame = min(
-            BASIC_ANIMATION_FRAMES_PER_ACTION - 1,
-            int(self._animation_elapsed / frame_seconds + 1e-9),
+        self._animation_frame = frame_from_elapsed(
+            self._animation_elapsed,
+            frame_seconds,
+            BASIC_ANIMATION_FRAMES_PER_ACTION,
         )
         self._handle_animation_frame()
         if self._animation_elapsed >= self._animation_duration:
             self._finish_animation()
 
     def _advance_walk_animation(self, delta_time):
-        self._animation_elapsed += delta_time
-        steps = int(
-            self._animation_elapsed / BASIC_ANIMATION_FRAME_SECONDS + 1e-9
+        self._animation_frame, self._animation_elapsed = advance_looping_frame(
+            self._animation_frame,
+            self._animation_elapsed,
+            delta_time,
+            BASIC_ANIMATION_FRAME_SECONDS,
+            BASIC_ANIMATION_FRAMES_PER_ACTION,
         )
-        if steps == 0:
-            return
-        self._animation_elapsed -= steps * BASIC_ANIMATION_FRAME_SECONDS
-        self._animation_frame = (
-            self._animation_frame + steps
-        ) % BASIC_ANIMATION_FRAMES_PER_ACTION
 
     def _handle_animation_frame(self):
         if (
@@ -443,9 +442,10 @@ class BasicEnemy(Enemy):
                 1e-9,
                 self._animation_duration / BASIC_ANIMATION_FRAMES_PER_ACTION,
             )
-            self._animation_frame = min(
-                BASIC_ANIMATION_FRAMES_PER_ACTION - 1,
-                int(elapsed / frame_seconds + 1e-9),
+            self._animation_frame = frame_from_elapsed(
+                elapsed,
+                frame_seconds,
+                BASIC_ANIMATION_FRAMES_PER_ACTION,
             )
             return
         self._set_animation(BasicAnimation.WALK)
@@ -852,9 +852,10 @@ class TankerEnemy(Enemy):
             1e-9,
             self._animation_duration / TANKER_ANIMATION_FRAMES_PER_ACTION,
         )
-        self._animation_frame = min(
-            TANKER_ANIMATION_FRAMES_PER_ACTION - 1,
-            int(self._animation_elapsed / frame_seconds + 1e-9),
+        self._animation_frame = frame_from_elapsed(
+            self._animation_elapsed,
+            frame_seconds,
+            TANKER_ANIMATION_FRAMES_PER_ACTION,
         )
         self._handle_animation_frame()
         if self._animation_elapsed >= self._animation_duration:
@@ -871,9 +872,10 @@ class TankerEnemy(Enemy):
                 TANKER_JUMP_ATTACK_WINDUP_SECONDS
                 / TANKER_JUMP_ATTACK_WINDUP_FRAMES
             )
-            self._animation_frame = min(
-                TANKER_JUMP_ATTACK_WINDUP_FRAMES - 1,
-                int(elapsed / frame_seconds + 1e-9),
+            self._animation_frame = frame_from_elapsed(
+                elapsed,
+                frame_seconds,
+                TANKER_JUMP_ATTACK_WINDUP_FRAMES,
             )
         elif elapsed < TANKER_JUMP_ATTACK_HIT_TIME:
             phase_elapsed = elapsed - TANKER_JUMP_ATTACK_WINDUP_SECONDS
@@ -881,9 +883,10 @@ class TankerEnemy(Enemy):
                 TANKER_JUMP_ATTACK_DIVE_SECONDS
                 / TANKER_JUMP_ATTACK_DIVE_FRAMES
             )
-            dive_frame = min(
-                TANKER_JUMP_ATTACK_DIVE_FRAMES - 1,
-                int(phase_elapsed / frame_seconds + 1e-9),
+            dive_frame = frame_from_elapsed(
+                phase_elapsed,
+                frame_seconds,
+                TANKER_JUMP_ATTACK_DIVE_FRAMES,
             )
             self._animation_frame = (
                 TANKER_JUMP_ATTACK_FRAME_DIVE_START + dive_frame
@@ -907,9 +910,10 @@ class TankerEnemy(Enemy):
                 TANKER_JUMP_ATTACK_RECOVERY_SECONDS
                 / TANKER_JUMP_ATTACK_RECOVERY_FRAMES
             )
-            recovery_frame = min(
-                TANKER_JUMP_ATTACK_RECOVERY_FRAMES - 1,
-                int(phase_elapsed / frame_seconds + 1e-9),
+            recovery_frame = frame_from_elapsed(
+                phase_elapsed,
+                frame_seconds,
+                TANKER_JUMP_ATTACK_RECOVERY_FRAMES,
             )
             self._animation_frame = (
                 TANKER_JUMP_ATTACK_FRAME_RECOVERY_START
@@ -951,16 +955,13 @@ class TankerEnemy(Enemy):
         return move_time
 
     def _advance_walk_animation(self, delta_time):
-        self._animation_elapsed += delta_time
-        steps = int(
-            self._animation_elapsed / TANKER_ANIMATION_FRAME_SECONDS + 1e-9
+        self._animation_frame, self._animation_elapsed = advance_looping_frame(
+            self._animation_frame,
+            self._animation_elapsed,
+            delta_time,
+            TANKER_ANIMATION_FRAME_SECONDS,
+            TANKER_ANIMATION_FRAMES_PER_ACTION,
         )
-        if steps == 0:
-            return
-        self._animation_elapsed -= steps * TANKER_ANIMATION_FRAME_SECONDS
-        self._animation_frame = (
-            self._animation_frame + steps
-        ) % TANKER_ANIMATION_FRAMES_PER_ACTION
 
     def _handle_animation_frame(self):
         if (
@@ -989,9 +990,10 @@ class TankerEnemy(Enemy):
                 1e-9,
                 self._animation_duration / TANKER_ANIMATION_FRAMES_PER_ACTION,
             )
-            self._animation_frame = min(
-                TANKER_ANIMATION_FRAMES_PER_ACTION - 1,
-                int(elapsed / frame_seconds + 1e-9),
+            self._animation_frame = frame_from_elapsed(
+                elapsed,
+                frame_seconds,
+                TANKER_ANIMATION_FRAMES_PER_ACTION,
             )
             return
         self._set_animation(TankerAnimation.WALK)
@@ -1424,25 +1426,23 @@ class AssassinEnemy(Enemy):
             1e-9,
             self._animation_duration / ASSASSIN_ANIMATION_FRAMES_PER_ACTION,
         )
-        self.animation_frame = min(
-            ASSASSIN_ANIMATION_FRAMES_PER_ACTION - 1,
-            int(self._animation_elapsed / frame_seconds + 1e-9),
+        self.animation_frame = frame_from_elapsed(
+            self._animation_elapsed,
+            frame_seconds,
+            ASSASSIN_ANIMATION_FRAMES_PER_ACTION,
         )
         self._handle_animation_frame()
         if self._animation_elapsed >= self._animation_duration:
             self._finish_animation()
 
     def _advance_walk_animation(self, delta_time):
-        self._animation_elapsed += delta_time
-        steps = int(
-            self._animation_elapsed / ASSASSIN_ANIMATION_FRAME_SECONDS + 1e-9
+        self.animation_frame, self._animation_elapsed = advance_looping_frame(
+            self.animation_frame,
+            self._animation_elapsed,
+            delta_time,
+            ASSASSIN_ANIMATION_FRAME_SECONDS,
+            ASSASSIN_ANIMATION_FRAMES_PER_ACTION,
         )
-        if steps == 0:
-            return
-        self._animation_elapsed -= steps * ASSASSIN_ANIMATION_FRAME_SECONDS
-        self.animation_frame = (
-            self.animation_frame + steps
-        ) % ASSASSIN_ANIMATION_FRAMES_PER_ACTION
 
     def _handle_animation_frame(self):
         if (
@@ -1473,9 +1473,10 @@ class AssassinEnemy(Enemy):
             elapsed = self._pending_straight_resume_elapsed
             self._pending_straight_resume_elapsed = None
             self.animation_action = AssassinAnimation.STRAIGHT_ATTACK
-            self.animation_frame = min(
-                ASSASSIN_ANIMATION_FRAMES_PER_ACTION - 1,
-                int(elapsed / ASSASSIN_ANIMATION_FRAME_SECONDS + 1e-9),
+            self.animation_frame = frame_from_elapsed(
+                elapsed,
+                ASSASSIN_ANIMATION_FRAME_SECONDS,
+                ASSASSIN_ANIMATION_FRAMES_PER_ACTION,
             )
             self._animation_elapsed = elapsed
             self._animation_duration = ASSASSIN_STRAIGHT_ATTACK_SECONDS
@@ -1981,10 +1982,12 @@ class ArcherEnemy(Enemy):
 
     def _sync_attack_animation(self):
         if self._attack_fire_elapsed is not None:
-            frame = ARCHER_ATTACK_FIRE_FIRST_FRAME + int(
-                self._attack_fire_elapsed / ARCHER_ANIMATION_FRAME_SECONDS + 1e-9
+            frame = ARCHER_ATTACK_FIRE_FIRST_FRAME + frame_from_elapsed(
+                self._attack_fire_elapsed,
+                ARCHER_ANIMATION_FRAME_SECONDS,
+                ARCHER_ANIMATION_FRAMES_PER_ACTION
+                - ARCHER_ATTACK_FIRE_FIRST_FRAME,
             )
-            frame = min(ARCHER_ANIMATION_FRAMES_PER_ACTION - 1, frame)
             self._switch_action(ArcherAnimation.ATTACK)
             self.animation_frame = frame
             return
@@ -1993,9 +1996,10 @@ class ArcherEnemy(Enemy):
             self.animation_frame = ARCHER_ATTACK_WARNING_FRAME
             return
         if self.attack_charge > 0:
-            frame = min(
-                ARCHER_ATTACK_CHARGE_FRAMES - 1,
-                int(self.attack_charge * ARCHER_ATTACK_CHARGE_FRAMES + 1e-9),
+            frame = frame_from_elapsed(
+                self.attack_charge * ARCHER_ATTACK_CHARGE_FRAMES,
+                1.0,
+                ARCHER_ATTACK_CHARGE_FRAMES,
             )
             self._switch_action(ArcherAnimation.ATTACK)
             self.animation_frame = frame
@@ -2005,16 +2009,13 @@ class ArcherEnemy(Enemy):
     def _advance_walk_animation(self, delta_time):
         if self.animation_action is not ArcherAnimation.WALK:
             return
-        self._animation_elapsed += delta_time
-        steps = int(
-            self._animation_elapsed / ARCHER_ANIMATION_FRAME_SECONDS + 1e-9
+        self.animation_frame, self._animation_elapsed = advance_looping_frame(
+            self.animation_frame,
+            self._animation_elapsed,
+            delta_time,
+            ARCHER_ANIMATION_FRAME_SECONDS,
+            ARCHER_ANIMATION_FRAMES_PER_ACTION,
         )
-        if steps == 0:
-            return
-        self._animation_elapsed -= steps * ARCHER_ANIMATION_FRAME_SECONDS
-        self.animation_frame = (
-            self.animation_frame + steps
-        ) % ARCHER_ANIMATION_FRAMES_PER_ACTION
 
     def _advance_fixed_animation(self, delta_time):
         if self._animation_duration <= 0:
@@ -2027,9 +2028,10 @@ class ArcherEnemy(Enemy):
             1e-9,
             self._animation_duration / ARCHER_ANIMATION_FRAMES_PER_ACTION,
         )
-        self.animation_frame = min(
-            ARCHER_ANIMATION_FRAMES_PER_ACTION - 1,
-            int(self._animation_elapsed / frame_seconds + 1e-9),
+        self.animation_frame = frame_from_elapsed(
+            self._animation_elapsed,
+            frame_seconds,
+            ARCHER_ANIMATION_FRAMES_PER_ACTION,
         )
         if self._animation_elapsed >= self._animation_duration:
             self._finish_animation()
@@ -2320,14 +2322,22 @@ class ExplosiveEnemy(Enemy):
         frame_seconds = self._animation_frame_seconds()
         frames = self._animation_frames()
         if self._animation_action is ExplosiveAnimation.WALK:
-            steps = int(elapsed / frame_seconds)
-            self._animation_elapsed = elapsed - steps * frame_seconds
-            self._animation_frame = (self._animation_frame + steps) % frames
+            (
+                self._animation_frame,
+                self._animation_elapsed,
+            ) = advance_looping_frame(
+                self._animation_frame,
+                self._animation_elapsed,
+                delta_time,
+                frame_seconds,
+                frames,
+            )
         else:
             self._animation_elapsed = min(self._animation_duration, elapsed)
-            self._animation_frame = min(
-                frames - 1,
-                int(self._animation_elapsed / frame_seconds + 1e-9),
+            self._animation_frame = frame_from_elapsed(
+                self._animation_elapsed,
+                frame_seconds,
+                frames,
             )
         self._handle_animation_frame()
         if (
@@ -2383,9 +2393,10 @@ class ExplosiveEnemy(Enemy):
                 1e-9,
                 EXPLOSIVE_ATTACK_SECONDS / EXPLOSIVE_ATTACK_FRAMES,
             )
-            self._animation_frame = min(
-                EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION - 1,
-                int(elapsed / frame_seconds + 1e-9),
+            self._animation_frame = frame_from_elapsed(
+                elapsed,
+                frame_seconds,
+                EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION,
             )
             return
         self._set_animation(

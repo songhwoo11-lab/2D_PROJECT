@@ -13,6 +13,7 @@ from game_config import (
     WORLD_HEIGHT,
     WORLD_WIDTH,
 )
+from animation_timing import advance_looping_frame, frame_from_elapsed
 from hp_trail import HpTrail
 
 
@@ -316,9 +317,10 @@ class Player:
             return
         elapsed = PLAYER_HIT_ANIMATION_SECONDS - self._hit_animation_remaining
         frame_seconds = PLAYER_HIT_ANIMATION_SECONDS / PLAYER_ANIMATION_FRAMES_PER_ACTION
-        self.animation_frame = min(
-            PLAYER_ANIMATION_FRAMES_PER_ACTION - 1,
-            int(elapsed / frame_seconds),
+        self.animation_frame = frame_from_elapsed(
+            elapsed,
+            frame_seconds,
+            PLAYER_ANIMATION_FRAMES_PER_ACTION,
         )
 
     def _advance_die_animation(self, delta_time):
@@ -339,9 +341,10 @@ class Player:
             frame_seconds = (
                 PLAYER_DIE_ANIMATION_SECONDS / PLAYER_ANIMATION_FRAMES_PER_ACTION
             )
-            self.animation_frame = min(
-                PLAYER_ANIMATION_FRAMES_PER_ACTION - 1,
-                int(elapsed / frame_seconds),
+            self.animation_frame = frame_from_elapsed(
+                elapsed,
+                frame_seconds,
+                PLAYER_ANIMATION_FRAMES_PER_ACTION,
             )
             if self._die_animation_remaining > 0:
                 return
@@ -357,16 +360,13 @@ class Player:
             self._die_sequence_finished = True
 
     def _advance_loop_animation(self, delta_time):
-        self._animation_elapsed += delta_time
-        steps = int(
-            self._animation_elapsed / PLAYER_ANIMATION_FRAME_SECONDS + 1e-9
+        self.animation_frame, self._animation_elapsed = advance_looping_frame(
+            self.animation_frame,
+            self._animation_elapsed,
+            delta_time,
+            PLAYER_ANIMATION_FRAME_SECONDS,
+            PLAYER_ANIMATION_FRAMES_PER_ACTION,
         )
-        if steps == 0:
-            return
-        self._animation_elapsed -= steps * PLAYER_ANIMATION_FRAME_SECONDS
-        self.animation_frame = (
-            self.animation_frame + steps
-        ) % PLAYER_ANIMATION_FRAMES_PER_ACTION
 
     def draw(self, screen_x=None, screen_y=None, angle=None, opacity=None, scale=None):
         if angle is None:
