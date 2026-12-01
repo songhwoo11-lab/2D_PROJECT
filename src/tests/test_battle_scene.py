@@ -436,6 +436,34 @@ class BattleSceneWaveTests(unittest.TestCase):
         self.assertEqual(scene._remaining_enemy_count(), baseline - 1)
         self.assertFalse(enemy.is_alive)
 
+    def test_bullets_do_not_hit_an_explosive_enemy_during_self_destruct(self):
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            explosive_animation_sheet=AnimationSheetStub(),
+        )
+        enemy = scene.spawn_enemy(
+            EnemyType.EXPLOSIVE,
+            scene.player.x + 90.0,
+            scene.player.y,
+        )
+        enemy.update(0.0)
+        self.assertTrue(enemy.is_attack_animating)
+        hp_before = enemy.hp
+
+        bullet = Bullet(enemy.x, enemy.y, 0.0, image=object(), damage=5)
+        game_world.add_object(bullet, depth=1)
+        bullet.update(0.0)
+
+        self.assertEqual(enemy.hp, hp_before)
+        self.assertIsNone(bullet.hit_target)
+        self.assertEqual(bullet.damage_dealt, 0)
+        self.assertIn(
+            bullet,
+            [obj for layer in game_world.world for obj in layer],
+        )
+        scene.close()
+
     def test_explosive_die_decrements_remaining_count_at_action_start(self):
         scene = make_scene(
             total_waves=1,

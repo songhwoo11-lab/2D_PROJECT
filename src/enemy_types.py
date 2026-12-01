@@ -1965,6 +1965,12 @@ class ExplosiveEnemy(Enemy):
         )
 
     @property
+    def is_hittable(self):
+        if self.is_attack_animating:
+            return False
+        return super().is_hittable
+
+    @property
     def is_explosion_animating(self):
         return (
             self.is_animation_busy or self._legacy_explosion_remaining > 0.0

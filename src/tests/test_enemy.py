@@ -1085,6 +1085,19 @@ class ExplosiveAnimationTests(unittest.TestCase):
         enemy.draw()
         self.assertEqual(len(circles), 1)
 
+    def test_self_destruct_attack_is_not_hittable(self):
+        player = FakePlayer()
+        player.x = 390.0
+        player.y = 400.0
+        enemy = self.make_enemy(player=player, sheet=FakeAnimationSheet())
+
+        self.assertTrue(enemy.is_hittable)
+
+        enemy.update(0.0)
+
+        self.assertTrue(enemy.is_attack_animating)
+        self.assertFalse(enemy.is_hittable)
+
     def test_player_kill_does_not_draw_self_detonation_range(self):
         circles = []
         enemy = self.make_enemy(
