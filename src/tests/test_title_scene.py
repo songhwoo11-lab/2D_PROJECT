@@ -16,6 +16,7 @@ from title_scene import (
     RESET_DIALOG_YES_RECT,
     RESET_GAME_ACTION,
     SETTINGS_ACTION,
+    TUTORIAL_ACTION,
     TITLE_ACTIONS,
     TITLE_BACKGROUND_COLOR,
     TITLE_BUTTON_CENTER_Y,
@@ -167,7 +168,7 @@ class TitleInputTests(unittest.TestCase):
         expected = (
             GAME_START_ACTION,
             SETTINGS_ACTION,
-            None,
+            TUTORIAL_ACTION,
             RESET_GAME_ACTION,
             EXIT_GAME_ACTION,
         )
@@ -182,7 +183,7 @@ class TitleInputTests(unittest.TestCase):
                 self.assertEqual(scene.pending_action, action)
             scene.pending_action = None
 
-    def test_tutorial_button_has_no_action_yet(self):
+    def test_tutorial_button_requests_tutorial_action(self):
         scene = TitleScene()
         tutorial_index = next(
             index
@@ -194,7 +195,7 @@ class TitleInputTests(unittest.TestCase):
 
         self.assertEqual(scene.hover_index, tutorial_index)
         self.assertEqual(scene.mode, "menu")
-        self.assertIsNone(scene.pending_action)
+        self.assertEqual(scene.pending_action, TUTORIAL_ACTION)
 
     def test_clicking_outside_the_buttons_does_nothing(self):
         scene = TitleScene()

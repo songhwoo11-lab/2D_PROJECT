@@ -8,11 +8,12 @@ GAME_START_ACTION = "game_start"
 SETTINGS_ACTION = "title_settings"
 RESET_GAME_ACTION = "reset_game"
 EXIT_GAME_ACTION = "exit_game"
+TUTORIAL_ACTION = "tutorial"
 
 TITLE_ACTIONS = (
     ("Game Start", GAME_START_ACTION),
     ("Setting", SETTINGS_ACTION),
-    ("Tutorial", None),
+    ("Tutorial", TUTORIAL_ACTION),
     ("Reset Game", RESET_GAME_ACTION),
     ("Exit Game", EXIT_GAME_ACTION),
 )

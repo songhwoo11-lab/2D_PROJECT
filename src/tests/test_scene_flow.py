@@ -43,6 +43,7 @@ from main import (
     GameApp,
     LOADING_BACKGROUND_COLOR,
     TITLE_RETURN_LOADING_SECONDS,
+    TUTORIAL_LOADING_SECONDS,
     LOADING_PORTAL_HEIGHT,
     LOADING_PORTAL_WIDTH,
     LOADING_TEXT,
@@ -197,6 +198,31 @@ class GameAppStartupTests(unittest.TestCase):
             app.run()
 
         initialize.assert_called_once()
+
+
+class TutorialFlowTests(unittest.TestCase):
+    def test_title_tutorial_action_loads_for_one_second_then_opens_tutorial(self):
+        app = make_app()
+        app.switch_scene("title")
+        app.scene.pending_action = "tutorial"
+
+        self.assertTrue(app.handle_scene_action())
+        self.assertEqual(
+            app.tutorial_loading_remaining,
+            TUTORIAL_LOADING_SECONDS,
+        )
+        self.assertEqual(app.scene_kind, "title")
+
+        self.assertTrue(app.tick_tutorial_loading(0.5))
+        self.assertEqual(app.scene_kind, "title")
+        self.assertTrue(app.tick_tutorial_loading(0.5))
+        self.assertEqual(app.scene_kind, "tutorial")
+        self.assertEqual(app.scene.tutorial_step, 0)
+
+        app.scene.exit_requested = True
+        app.handle_scene_exit()
+        self.assertEqual(app.scene_kind, "title")
+        app.scene.close()
 
 
 def click_shop_button(scene, gun_id, action):

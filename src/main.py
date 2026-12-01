@@ -42,6 +42,7 @@ from save_io import SaveDataError, load_save_data_with_report, write_save_data
 from shop_scene import ShopScene
 from title_scene import TitleScene
 from training_scene import TrainingScene
+from tutorial_scene import TutorialScene
 from weapon import DEFAULT_GUN_ID, Gun
 
 
@@ -54,6 +55,7 @@ LOADING_PORTAL_HEIGHT = 660
 BATTLE_ENTRY_LOADING_SECONDS = 1.0
 GAME_START_LOADING_SECONDS = 1.0
 TITLE_RETURN_LOADING_SECONDS = 1.0
+TUTORIAL_LOADING_SECONDS = 1.0
 
 EXIT_DIALOG_TITLE = "EXIT GAME?"
 EXIT_DIALOG_WIDTH = 620
@@ -161,6 +163,7 @@ class GameApp:
         self.battle_entry_loading_remaining = 0.0
         self.game_start_loading_remaining = 0.0
         self.title_return_loading_remaining = 0.0
+        self.tutorial_loading_remaining = 0.0
         self.loading_font = None
         self.exit_confirmation_open = False
         self.exit_settings_open = False
@@ -374,6 +377,7 @@ class GameApp:
         self.battle_entry_loading_remaining = 0.0
         self.game_start_loading_remaining = 0.0
         self.title_return_loading_remaining = 0.0
+        self.tutorial_loading_remaining = 0.0
         return success
 
     def load_assets(self):
@@ -572,6 +576,41 @@ class GameApp:
             ),
         )
 
+    def create_tutorial_scene(self):
+        player = Player(
+            WORLD_WIDTH / 2,
+            WORLD_HEIGHT / 2,
+            image=self.assets.get("player_image"),
+            flash_image=self.assets.get("player_flash_image"),
+            animation_sheet=self.assets.get("player_animation_sheet_image"),
+        )
+        gun_images = self.assets.get("shop_gun_images", {})
+        gun_id = self.state.selected_gun
+        return TutorialScene(
+            player,
+            Gun.from_gun_id(
+                gun_id,
+                self.state.upgrade_level(gun_id),
+            ),
+            self.assets.get("battle_background"),
+            gun_image=gun_images.get(
+                gun_id,
+                self.assets.get("gun_image"),
+            ),
+            gun_images=gun_images,
+            bullet_image=self.assets.get("bullet_image"),
+            hud_font=self.assets.get("hud_font"),
+            hit_feedback_font=self.assets.get("hit_feedback_font"),
+            debug_font=self.assets.get("debug_font"),
+            enemy_images=self.assets.get("enemy_images"),
+            enemy_draw_rectangle=self.assets.get("draw_rectangle"),
+            enemy_draw_circle=self.assets.get("draw_circle"),
+            arrow_image=self.assets.get("arrow_image"),
+            ammo_image=self.assets.get("ammo_image"),
+            health_image=self.assets.get("health_image"),
+            cooling_image=self.assets.get("cooling_image"),
+        )
+
     def switch_scene(self, kind, portal_transition=False):
         if self.scene_kind == "lobby" and self.scene is not None:
             self.lobby_node_key = getattr(
@@ -588,6 +627,8 @@ class GameApp:
             self.scene = self.create_battle_scene(
                 portal_transition=portal_transition
             )
+        elif kind == "tutorial":
+            self.scene = self.create_tutorial_scene()
         elif kind == "shop":
             self.scene = self.create_shop_scene()
         elif kind == "training":
@@ -642,6 +683,9 @@ class GameApp:
             self.battle_entry_loading_remaining = 0.0
             self.game_start_loading_remaining = GAME_START_LOADING_SECONDS
             self.title_return_loading_remaining = 0.0
+            return True
+        if action == "tutorial":
+            self.tutorial_loading_remaining = TUTORIAL_LOADING_SECONDS
             return True
         if action == "title_settings":
             self.open_exit_settings(from_pause=True)
@@ -716,10 +760,24 @@ class GameApp:
             self.switch_scene("title")
         return True
 
+    def tick_tutorial_loading(self, delta_time):
+        if self.tutorial_loading_remaining <= 0.0:
+            return False
+        self.tutorial_loading_remaining = max(
+            0.0,
+            self.tutorial_loading_remaining - delta_time,
+        )
+        if self.tutorial_loading_remaining == 0.0:
+            self.switch_scene("tutorial")
+        return True
+
     def handle_scene_exit(self):
         """Handle the active scene's request to leave the game."""
         if self.scene_kind == "battle":
             self.handle_battle_exit()
+            return
+        if self.scene_kind == "tutorial":
+            self.switch_scene("title")
             return
         self.open_exit_confirmation()
 
@@ -801,6 +859,7 @@ class GameApp:
             self.battle_entry_loading_remaining > 0.0
             or self.game_start_loading_remaining > 0.0
             or self.title_return_loading_remaining > 0.0
+            or self.tutorial_loading_remaining > 0.0
         ):
             return
         if self.scene_kind == "title":
@@ -952,10 +1011,12 @@ class GameApp:
                         title_return_loading = self.tick_title_return_loading(
                             delta_time
                         )
+                        tutorial_loading = self.tick_tutorial_loading(delta_time)
                         showing_loading = (
                             battle_loading
                             or game_start_loading
                             or title_return_loading
+                            or tutorial_loading
                         )
                 pico2d.clear_canvas()
                 if showing_loading:
