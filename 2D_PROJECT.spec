@@ -3,9 +3,39 @@
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo,
+    StringFileInfo,
+    StringStruct,
+    StringTable,
+    VarFileInfo,
+    VarStruct,
+    VSVersionInfo,
+)
 
 
 project_root = Path(SPECPATH)
+app_version_info = VSVersionInfo(
+    FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+    [
+        StringFileInfo(
+            [
+                StringTable(
+                    "040904B0",
+                    [
+                        StringStruct("FileDescription", "Challenging Gunner"),
+                        StringStruct("InternalName", "Challenging Gunner"),
+                        StringStruct("OriginalFilename", "Challenging Gunner.exe"),
+                        StringStruct("ProductName", "Challenging Gunner"),
+                        StringStruct("ProductVersion", "1.0.0.0"),
+                        StringStruct("FileVersion", "1.0.0.0"),
+                    ],
+                ),
+            ]
+        ),
+        VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+    ],
+)
 pico2d_datas, pico2d_binaries, pico2d_hiddenimports = collect_all("pico2d")
 sdl2_datas, sdl2_binaries, sdl2_hiddenimports = collect_all("sdl2")
 sdl2dll_datas, sdl2dll_binaries, sdl2dll_hiddenimports = collect_all("sdl2dll")
@@ -40,7 +70,9 @@ exe = EXE(
     analysis.binaries,
     analysis.datas,
     [],
-    name="2D_PROJECT",
+    name="Challenging Gunner",
+    icon=str(project_root / "image" / "gun.png"),
+    version=app_version_info,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

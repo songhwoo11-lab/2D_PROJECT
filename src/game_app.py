@@ -52,6 +52,7 @@ from weapon import DEFAULT_GUN_ID, Gun
 
 
 ASSET_DIRECTORY = resource_root() / "image"
+APP_TITLE = "Challenging Gunner"
 LOADING_TEXT = "로딩중..."
 LOADING_BACKGROUND_COLOR = (18, 26, 22, 255)
 LOADING_TEXT_COLOR = (255, 220, 100)
@@ -61,6 +62,11 @@ BATTLE_ENTRY_LOADING_SECONDS = 1.0
 GAME_START_LOADING_SECONDS = 1.0
 TITLE_RETURN_LOADING_SECONDS = 1.0
 TUTORIAL_LOADING_SECONDS = 1.0
+
+
+def _disable_pico2d_fps_title(pico2d_module):
+    pico2d_module.pico2d.print_fps = lambda: None
+
 
 EXIT_DIALOG_TITLE = "EXIT GAME?"
 EXIT_DIALOG_WIDTH = 620
@@ -973,11 +979,36 @@ class GameApp:
         self.save_progress()
         self.switch_scene("lobby")
 
+    def _configure_window(self, pico2d_module):
+        window = pico2d_module.pico2d.window
+        pico2d_module.SDL_SetWindowTitle(
+            window,
+            APP_TITLE.encode("utf-8"),
+        )
+        icon_path = ASSET_DIRECTORY / "gun.png"
+        icon_surface = pico2d_module.IMG_Load(
+            str(icon_path).encode("utf-8")
+        )
+        if not icon_surface:
+            raise RuntimeError(
+                "Unable to load window icon '{}': {}".format(
+                    icon_path,
+                    pico2d_module.SDL_GetError(),
+                )
+            )
+        try:
+            pico2d_module.SDL_SetWindowIcon(window, icon_surface)
+        finally:
+            pico2d_module.SDL_FreeSurface(icon_surface)
+
     def run(self):
         import pico2d
 
         pico2d.open_canvas(SCREEN_WIDTH, SCREEN_HEIGHT)
         try:
+            # get_events() calls print_fps(), which overwrites the window title.
+            _disable_pico2d_fps_title(pico2d)
+            self._configure_window(pico2d)
             self.initialize(pico2d)
             key_map = {
                 pico2d.SDLK_F1: "f1",

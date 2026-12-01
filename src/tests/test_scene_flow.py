@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
+import game_app
 from audio import (
     BATTLE_MUSIC_FILE,
     DEFAULT_VOLUME,
@@ -30,8 +31,10 @@ from game_state import GameState
 from lobby_map import LOBBY_NODE_BY_KEY, LOBBY_START_KEY
 from lobby_scene import PORTAL_ENTRY_SECONDS, gun_select_difficulty_button_rect
 from game_app import (
+    APP_TITLE,
     ASSET_DIRECTORY,
     BATTLE_ENTRY_LOADING_SECONDS,
+    _disable_pico2d_fps_title,
     EXIT_DIALOG_BUTTON_BOTTOM,
     EXIT_DIALOG_BUTTON_HEIGHT,
     EXIT_DIALOG_BUTTON_TEXT_Y,
@@ -194,12 +197,46 @@ class GameAppStartupTests(unittest.TestCase):
         app.running = False
         with patch("game_app.pico2d.open_canvas"), patch("game_app.pico2d.close_canvas"), patch(
             "game_app.pico2d.show_cursor"
-        ), patch.object(app, "initialize") as initialize, patch.object(
-            app, "save_progress"
-        ):
+        ), patch.object(app, "_configure_window") as configure_window, patch.object(
+            app, "initialize"
+        ) as initialize, patch.object(app, "save_progress"):
             app.run()
 
+        configure_window.assert_called_once_with(game_app.pico2d)
         initialize.assert_called_once()
+
+    def test_configure_window_sets_title_and_gun_icon(self):
+        app = GameApp()
+        pico2d_module = Mock()
+        window = object()
+        icon_surface = object()
+        pico2d_module.pico2d.window = window
+        pico2d_module.IMG_Load.return_value = icon_surface
+
+        app._configure_window(pico2d_module)
+
+        pico2d_module.SDL_SetWindowTitle.assert_called_once_with(
+            window,
+            APP_TITLE.encode("utf-8"),
+        )
+        pico2d_module.IMG_Load.assert_called_once_with(
+            str(ASSET_DIRECTORY / "gun.png").encode("utf-8")
+        )
+        pico2d_module.SDL_SetWindowIcon.assert_called_once_with(
+            window,
+            icon_surface,
+        )
+        pico2d_module.SDL_FreeSurface.assert_called_once_with(icon_surface)
+
+    def test_disables_pico2d_fps_title_update(self):
+        pico2d_module = Mock()
+        original_print_fps = Mock()
+        pico2d_module.pico2d.print_fps = original_print_fps
+
+        _disable_pico2d_fps_title(pico2d_module)
+        pico2d_module.pico2d.print_fps()
+
+        original_print_fps.assert_not_called()
 
 
 class TutorialFlowTests(unittest.TestCase):
