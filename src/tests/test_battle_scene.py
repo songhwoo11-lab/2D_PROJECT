@@ -2318,6 +2318,32 @@ class BattleSceneFlowTests(unittest.TestCase):
     def tearDown(self):
         game_world.clear()
 
+    def test_tanker_jump_attack_warning_draws_yellow_then_red_circle(self):
+        tanker = TankerEnemy(
+            self.scene.player.x + 1000,
+            self.scene.player.y,
+            player=self.scene.player,
+            animation_sheet=AnimationSheetStub(),
+        )
+        game_world.add_object(tanker, depth=1)
+        circles = []
+        self.scene.enemy_draw_circle = lambda *args: circles.append(args)
+        with mock.patch("enemy_types.random.uniform", side_effect=[0.0, 0.0]):
+            self.assertTrue(tanker.play_jump_attack())
+
+        self.scene._draw_tanker_jump_attack_warnings()
+        self.assertEqual(
+            circles[-1],
+            (SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, 200, 255, 255, 0, 160),
+        )
+
+        tanker.update(0.5)
+        self.scene._draw_tanker_jump_attack_warnings()
+        self.assertEqual(
+            circles[-1],
+            (SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, 200, 255, 0, 0, 200),
+        )
+
     def test_escape_pauses_the_battle_and_freezes_updates(self):
         self.scene.key_down("escape")
 

@@ -96,10 +96,29 @@ TANKER_ANIMATION_FRAME_SECONDS = 0.1
 TANKER_BASIC_ATTACK_HIT_FRAME = 7
 TANKER_BULLET_HIT_SECONDS = 0.3
 TANKER_DIE_SECONDS = 0.5
-# 점프 공격은 아직 게임 로직 없이 애니메이션만 재생한다.
-TANKER_JUMP_ATTACK_SECONDS = (
-    TANKER_ANIMATION_FRAME_SECONDS * TANKER_ANIMATION_FRAMES_PER_ACTION
+TANKER_JUMP_ATTACK_TRIGGER_DIAMETER = 1000.0
+TANKER_JUMP_ATTACK_TRIGGER_DISTANCE = TANKER_JUMP_ATTACK_TRIGGER_DIAMETER / 2
+TANKER_JUMP_ATTACK_SPAWN_GRACE_SECONDS = 5.0
+TANKER_JUMP_ATTACK_TARGET_DIAMETER = 200.0
+TANKER_JUMP_ATTACK_TARGET_RADIUS = TANKER_JUMP_ATTACK_TARGET_DIAMETER / 2
+TANKER_JUMP_ATTACK_DIAMETER = 400.0
+TANKER_JUMP_ATTACK_RADIUS = TANKER_JUMP_ATTACK_DIAMETER / 2
+TANKER_JUMP_ATTACK_WINDUP_SECONDS = 0.5
+TANKER_JUMP_ATTACK_DIVE_SECONDS = 0.5
+TANKER_JUMP_ATTACK_RECOVERY_SECONDS = 0.5
+TANKER_JUMP_ATTACK_HIT_TIME = (
+    TANKER_JUMP_ATTACK_WINDUP_SECONDS + TANKER_JUMP_ATTACK_DIVE_SECONDS
 )
+TANKER_JUMP_ATTACK_SECONDS = (
+    TANKER_JUMP_ATTACK_HIT_TIME + TANKER_JUMP_ATTACK_RECOVERY_SECONDS
+)
+TANKER_JUMP_ATTACK_WINDUP_FRAMES = 4
+TANKER_JUMP_ATTACK_DIVE_FRAMES = 7
+TANKER_JUMP_ATTACK_RECOVERY_FRAMES = 4
+TANKER_JUMP_ATTACK_FRAME_DIVE_START = 5
+TANKER_JUMP_ATTACK_FRAME_RECOVERY_START = 12
+TANKER_JUMP_ATTACK_WARNING_YELLOW = (255, 255, 0, 160)
+TANKER_JUMP_ATTACK_WARNING_RED = (255, 0, 0, 200)
 
 ARCHER_ANIMATION_FRAME_WIDTH = 128
 ARCHER_ANIMATION_FRAME_HEIGHT = 170
@@ -628,6 +647,18 @@ class TankerEnemy(Enemy):
         self._animation_duration = 0.0
         self._basic_attack_hit_done = False
         self._pending_attack_resume_elapsed = None
+        self._jump_attack_center = None
+        self._jump_attack_start_position = None
+        self._jump_attack_hit_done = False
+        self._jump_attack_spawn_grace_remaining = 0.0
+        if (
+            self.player is not None
+            and self._distance_to_player()
+            > TANKER_JUMP_ATTACK_TRIGGER_DISTANCE
+        ):
+            self._jump_attack_spawn_grace_remaining = (
+                TANKER_JUMP_ATTACK_SPAWN_GRACE_SECONDS
+            )
 
     @property
     def _animation_enabled(self):
@@ -680,6 +711,33 @@ class TankerEnemy(Enemy):
         )
 
     @property
+    def is_hittable(self):
+        if not super().is_hittable:
+            return False
+        return not (
+            self.is_jump_attack_animating
+            and TANKER_JUMP_ATTACK_WINDUP_SECONDS
+            <= self._animation_elapsed
+            < TANKER_JUMP_ATTACK_HIT_TIME
+        )
+
+    @property
+    def jump_attack_warning(self):
+        if (
+            not self.is_jump_attack_animating
+            or self._jump_attack_center is None
+        ):
+            return None
+        if self._animation_elapsed < TANKER_JUMP_ATTACK_WINDUP_SECONDS:
+            color = TANKER_JUMP_ATTACK_WARNING_YELLOW
+        elif self._animation_elapsed < TANKER_JUMP_ATTACK_HIT_TIME:
+            color = TANKER_JUMP_ATTACK_WARNING_RED
+        else:
+            return None
+        center_x, center_y = self._jump_attack_center
+        return center_x, center_y, TANKER_JUMP_ATTACK_RADIUS, *color
+
+    @property
     def is_die_animating(self):
         return (
             self._animation_enabled
@@ -726,19 +784,54 @@ class TankerEnemy(Enemy):
         if self.player is None or self.player.is_defeated:
             self._advance_animation(delta_time)
             return
+        distance_to_player = self._distance_to_player()
+        spawn_grace_move_time = self._update_jump_attack_spawn_grace(
+            distance_to_player,
+            delta_time,
+        )
         basic_attack_was_animating = self.is_basic_attack_animating
+        jump_attack_was_animating = self.is_jump_attack_animating
         self._advance_animation(delta_time)
         if basic_attack_was_animating and not self.is_animation_busy:
+            return
+        if jump_attack_was_animating and not self.is_animation_busy:
             return
         if self.is_animation_busy:
             return
         self._update_attack_cooldown(delta_time)
+        distance_to_player = self._distance_to_player()
+        if distance_to_player > TANKER_JUMP_ATTACK_TRIGGER_DISTANCE:
+            if spawn_grace_move_time <= 0.0:
+                if self._jump_attack_spawn_grace_remaining > 0.0:
+                    self._update_facing(self.player.x - self.x)
+                    return
+                self._begin_jump_attack()
+                return
+            touching = self._move_toward_player(spawn_grace_move_time)
+            distance_to_player = self._distance_to_player()
+            if distance_to_player > TANKER_JUMP_ATTACK_TRIGGER_DISTANCE:
+                if self._jump_attack_spawn_grace_remaining <= 0.0:
+                    self._begin_jump_attack()
+                else:
+                    self._update_facing(self.player.x - self.x)
+                return
+            self._jump_attack_spawn_grace_remaining = 0.0
+            self._update_facing(self.player.x - self.x)
+            if touching:
+                self._begin_basic_attack(delta_time)
+            return
+        self._jump_attack_spawn_grace_remaining = 0.0
         touching = self._move_toward_player(delta_time)
         self._update_facing(self.player.x - self.x)
         if touching:
             self._begin_basic_attack(delta_time)
 
     def _set_animation(self, action, duration=0.0):
+        if (
+            self._animation_action is TankerAnimation.JUMP_ATTACK
+            and action is not TankerAnimation.JUMP_ATTACK
+        ):
+            self._clear_jump_attack_state()
         self._animation_action = action
         self._animation_frame = 0
         self._animation_elapsed = 0.0
@@ -747,6 +840,9 @@ class TankerEnemy(Enemy):
     def _advance_animation(self, delta_time):
         if self._animation_duration <= 0:
             self._advance_walk_animation(delta_time)
+            return
+        if self._animation_action is TankerAnimation.JUMP_ATTACK:
+            self._advance_jump_attack_animation(delta_time)
             return
         self._animation_elapsed = min(
             self._animation_duration,
@@ -763,6 +859,96 @@ class TankerEnemy(Enemy):
         self._handle_animation_frame()
         if self._animation_elapsed >= self._animation_duration:
             self._finish_animation()
+
+    def _advance_jump_attack_animation(self, delta_time):
+        self._animation_elapsed = min(
+            self._animation_duration,
+            self._animation_elapsed + delta_time,
+        )
+        elapsed = self._animation_elapsed
+        if elapsed < TANKER_JUMP_ATTACK_WINDUP_SECONDS:
+            frame_seconds = (
+                TANKER_JUMP_ATTACK_WINDUP_SECONDS
+                / TANKER_JUMP_ATTACK_WINDUP_FRAMES
+            )
+            self._animation_frame = min(
+                TANKER_JUMP_ATTACK_WINDUP_FRAMES - 1,
+                int(elapsed / frame_seconds + 1e-9),
+            )
+        elif elapsed < TANKER_JUMP_ATTACK_HIT_TIME:
+            phase_elapsed = elapsed - TANKER_JUMP_ATTACK_WINDUP_SECONDS
+            frame_seconds = (
+                TANKER_JUMP_ATTACK_DIVE_SECONDS
+                / TANKER_JUMP_ATTACK_DIVE_FRAMES
+            )
+            dive_frame = min(
+                TANKER_JUMP_ATTACK_DIVE_FRAMES - 1,
+                int(phase_elapsed / frame_seconds + 1e-9),
+            )
+            self._animation_frame = (
+                TANKER_JUMP_ATTACK_FRAME_DIVE_START + dive_frame
+            )
+            progress = min(
+                phase_elapsed / TANKER_JUMP_ATTACK_DIVE_SECONDS,
+                1.0,
+            )
+            self._set_jump_attack_progress(progress)
+            if (
+                not self._jump_attack_hit_done
+                and dive_frame >= TANKER_JUMP_ATTACK_DIVE_FRAMES - 1
+            ):
+                self._apply_jump_attack_damage()
+        else:
+            self._set_jump_attack_progress(1.0)
+            if not self._jump_attack_hit_done:
+                self._apply_jump_attack_damage()
+            phase_elapsed = elapsed - TANKER_JUMP_ATTACK_HIT_TIME
+            frame_seconds = (
+                TANKER_JUMP_ATTACK_RECOVERY_SECONDS
+                / TANKER_JUMP_ATTACK_RECOVERY_FRAMES
+            )
+            recovery_frame = min(
+                TANKER_JUMP_ATTACK_RECOVERY_FRAMES - 1,
+                int(phase_elapsed / frame_seconds + 1e-9),
+            )
+            self._animation_frame = (
+                TANKER_JUMP_ATTACK_FRAME_RECOVERY_START
+                + recovery_frame
+            )
+        if elapsed >= self._animation_duration:
+            self._finish_animation()
+
+    def _set_jump_attack_progress(self, progress):
+        if (
+            self._jump_attack_start_position is None
+            or self._jump_attack_center is None
+        ):
+            return
+        start_x, start_y = self._jump_attack_start_position
+        center_x, center_y = self._jump_attack_center
+        self.x = start_x + (center_x - start_x) * progress
+        self.y = start_y + (center_y - start_y) * progress
+        self.velocity_x = 0.0
+        self.velocity_y = 0.0
+        game_world.refresh_spatial_position(self)
+
+    def _clear_jump_attack_state(self):
+        self._jump_attack_center = None
+        self._jump_attack_start_position = None
+        self._jump_attack_hit_done = False
+
+    def _update_jump_attack_spawn_grace(self, distance, delta_time):
+        if self._jump_attack_spawn_grace_remaining <= 0.0:
+            return 0.0
+        if distance <= TANKER_JUMP_ATTACK_TRIGGER_DISTANCE:
+            self._jump_attack_spawn_grace_remaining = 0.0
+            return 0.0
+        move_time = min(
+            max(delta_time, 0.0),
+            self._jump_attack_spawn_grace_remaining,
+        )
+        self._jump_attack_spawn_grace_remaining -= move_time
+        return move_time
 
     def _advance_walk_animation(self, delta_time):
         self._animation_elapsed += delta_time
@@ -820,15 +1006,55 @@ class TankerEnemy(Enemy):
         self._advance_animation(delta_time)
 
     def play_jump_attack(self, delta_time=0.0):
-        """Play the jump-attack animation; no gameplay logic is wired yet."""
-        if not self._animation_enabled or not self.is_alive:
+        """Start a jump attack at a random point near the player."""
+        return self._begin_jump_attack(delta_time)
+
+    def _begin_jump_attack(self, delta_time=0.0):
+        if (
+            not self._animation_enabled
+            or not self.is_alive
+            or self.player is None
+            or self.player.is_defeated
+            or self.is_animation_busy
+        ):
             return False
+        self._jump_attack_start_position = (self.x, self.y)
+        self._jump_attack_center = self._choose_jump_attack_center()
+        self._jump_attack_hit_done = False
+        self._jump_attack_spawn_grace_remaining = 0.0
+        self._pending_attack_resume_elapsed = None
+        self._update_facing(self._jump_attack_center[0] - self.x)
         self._set_animation(
             TankerAnimation.JUMP_ATTACK,
             TANKER_JUMP_ATTACK_SECONDS,
         )
-        self._advance_animation(delta_time)
+        if delta_time > 0.0:
+            self._advance_animation(delta_time)
         return True
+
+    def _choose_jump_attack_center(self):
+        angle = random.uniform(0.0, math.tau)
+        distance = random.uniform(0.0, TANKER_JUMP_ATTACK_TARGET_RADIUS)
+        return (
+            self.player.x + math.cos(angle) * distance,
+            self.player.y + math.sin(angle) * distance,
+        )
+
+    def _apply_jump_attack_damage(self):
+        if self._jump_attack_hit_done:
+            return
+        self._jump_attack_hit_done = True
+        if self.player is None or self.player.is_defeated:
+            return
+        if self._jump_attack_center is None:
+            return
+        center_x, center_y = self._jump_attack_center
+        if math.hypot(self.player.x - center_x, self.player.y - center_y) > (
+            TANKER_JUMP_ATTACK_RADIUS + DISTANCE_EPSILON
+        ):
+            return
+        self.player.take_damage(self.attack_damage)
+        self._attack_cooldown_remaining = self.attack_interval
 
     def _apply_melee_damage(self):
         if self.player is None or self.player.is_defeated:
@@ -837,6 +1063,11 @@ class TankerEnemy(Enemy):
             return
         self.player.take_damage(self.attack_damage)
         self._attack_cooldown_remaining = self.attack_interval
+
+    def _distance_to_player(self):
+        if self.player is None:
+            return math.inf
+        return math.hypot(self.player.x - self.x, self.player.y - self.y)
 
     def _is_touching_player(self):
         distance = math.hypot(self.player.x - self.x, self.player.y - self.y)

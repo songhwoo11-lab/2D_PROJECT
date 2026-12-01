@@ -30,6 +30,7 @@ from enemy_types import (
     BASIC_ENEMY_REVIVE_HEALTH_RATIO,
     AssassinEnemy,
     ExplosiveEnemy,
+    TankerEnemy,
     create_enemy,
 )
 import game_world
@@ -1302,6 +1303,7 @@ class BattleScene:
                     obj.set_screen_position(screen_x, screen_y)
         self._render_world_objects()
         self._draw_spawn_warnings()
+        self._draw_tanker_jump_attack_warnings()
         self._draw_pickups(draw_rectangle)
         for x, y, label, _ in self.shot_feedbacks:
             screen_x, screen_y = self.camera.world_to_screen(x, y)
@@ -1472,6 +1474,25 @@ class BattleScene:
                 60,
                 200,
             )
+
+    def _draw_tanker_jump_attack_warnings(self):
+        if self.enemy_draw_circle is None:
+            return
+        for layer in game_world.world:
+            for enemy in layer:
+                if not isinstance(enemy, TankerEnemy):
+                    continue
+                warning = enemy.jump_attack_warning
+                if warning is None:
+                    continue
+                x, y, radius, *color = warning
+                screen_x, screen_y = self.camera.world_to_screen(x, y)
+                self.enemy_draw_circle(
+                    screen_x,
+                    screen_y,
+                    round(radius),
+                    *color,
+                )
 
     def _draw_pause_menu(self, draw_rectangle):
         left = SCREEN_WIDTH / 2 - 300

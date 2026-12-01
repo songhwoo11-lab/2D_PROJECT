@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 
+from bullet import Bullet
 import game_world
 from enemy import EnemyType
 from enemy_types import (
@@ -12,7 +14,19 @@ from enemy_types import (
     TANKER_BASIC_ATTACK_HIT_FRAME,
     TANKER_BULLET_HIT_SECONDS,
     TANKER_DIE_SECONDS,
+    TANKER_JUMP_ATTACK_DIAMETER,
+    TANKER_JUMP_ATTACK_DIVE_SECONDS,
+    TANKER_JUMP_ATTACK_HIT_TIME,
+    TANKER_JUMP_ATTACK_RADIUS,
+    TANKER_JUMP_ATTACK_SPAWN_GRACE_SECONDS,
     TANKER_JUMP_ATTACK_SECONDS,
+    TANKER_JUMP_ATTACK_TARGET_DIAMETER,
+    TANKER_JUMP_ATTACK_TARGET_RADIUS,
+    TANKER_JUMP_ATTACK_TRIGGER_DIAMETER,
+    TANKER_JUMP_ATTACK_TRIGGER_DISTANCE,
+    TANKER_JUMP_ATTACK_WARNING_RED,
+    TANKER_JUMP_ATTACK_WARNING_YELLOW,
+    TANKER_JUMP_ATTACK_WINDUP_SECONDS,
     TankerAnimation,
     TankerEnemy,
 )
@@ -85,6 +99,18 @@ class TankerAnimationTests(unittest.TestCase):
         self.player.x = self.tanker.radius + self.player.radius
         self.player.y = self.tanker.y
 
+    def make_tanker(self, distance, move_speed=0.0):
+        self.player.x = distance
+        tanker = TankerEnemy(
+            0.0,
+            0.0,
+            player=self.player,
+            animation_sheet=self.sheet,
+        )
+        tanker.draw_rectangle = lambda *args: None
+        tanker.move_speed = move_speed
+        return tanker
+
     def test_sheet_layout_matches_the_loaded_image(self):
         self.assertEqual(TANKER_ANIMATION_FRAME_WIDTH, 128)
         self.assertEqual(TANKER_ANIMATION_FRAME_HEIGHT, 136)
@@ -101,6 +127,10 @@ class TankerAnimationTests(unittest.TestCase):
 
     def test_walk_advances_frames_and_loops(self):
         self.player.x = 10_000.0
+        self.tanker.move_speed = 0.0
+        self.tanker._jump_attack_spawn_grace_remaining = (
+            TANKER_JUMP_ATTACK_SPAWN_GRACE_SECONDS
+        )
         self.tanker.update(TANKER_ANIMATION_FRAME_SECONDS)
 
         self.assertIs(self.tanker._animation_action, TankerAnimation.WALK)
@@ -110,12 +140,16 @@ class TankerAnimationTests(unittest.TestCase):
         self.assertEqual(self.tanker._animation_frame, 0)
 
     def test_draw_flips_face_toward_movement_direction(self):
-        self.player.x = -200.0
+        self.player.x = -1000.0
+        self.tanker.move_speed = 0.0
+        self.tanker._jump_attack_spawn_grace_remaining = (
+            TANKER_JUMP_ATTACK_SPAWN_GRACE_SECONDS
+        )
         self.tanker.update(0.1)
         self.tanker.draw()
         self.assertEqual(self.sheet.clips[-1][5], "h")
 
-        self.player.x = 200.0
+        self.player.x = 1000.0
         self.tanker.update(0.1)
         self.tanker.draw()
         self.assertEqual(self.sheet.clips[-1][5], "")
@@ -202,6 +236,46 @@ class TankerAnimationTests(unittest.TestCase):
         self.tanker.update(0.02)
         self.assertEqual(self.player.damage_taken, [self.tanker.attack_damage])
 
+    def test_1000_diameter_range_approaches_without_jumping(self):
+        self.player.x = TANKER_JUMP_ATTACK_TRIGGER_DISTANCE
+        self.assertEqual(TANKER_JUMP_ATTACK_TRIGGER_DIAMETER, 1000.0)
+        self.assertEqual(TANKER_JUMP_ATTACK_TRIGGER_DISTANCE, 500.0)
+
+        self.tanker.update(0.01)
+
+        self.assertFalse(self.tanker.is_jump_attack_animating)
+        self.assertGreater(self.tanker.x, 0.0)
+
+    def test_melee_attack_requires_contact_inside_1000_diameter_range(self):
+        self.player.x = TANKER_JUMP_ATTACK_TRIGGER_DISTANCE - 1.0
+        self.tanker.move_speed = 0.0
+        self.tanker.update(0.01)
+        self.tanker.update(self.tanker.attack_interval)
+        self.assertFalse(self.tanker.is_jump_attack_animating)
+        self.assertFalse(self.tanker.is_basic_attack_animating)
+        self.assertEqual(self.player.damage_taken, [])
+
+        self.player.x = (
+            self.tanker.x + self.tanker.radius + self.player.radius
+        )
+        self.tanker.update(0.01)
+        hit_time = (
+            self.tanker.attack_interval
+            / TANKER_ANIMATION_FRAMES_PER_ACTION
+            * TANKER_BASIC_ATTACK_HIT_FRAME
+        )
+        self.tanker.update(hit_time)
+
+        self.assertEqual(self.player.damage_taken, [self.tanker.attack_damage])
+
+    def test_jump_attack_starts_outside_1000_diameter_range(self):
+        self.player.x = TANKER_JUMP_ATTACK_TRIGGER_DISTANCE + 1.0
+
+        self.tanker.update(0.01)
+
+        self.assertTrue(self.tanker.is_jump_attack_animating)
+        self.assertFalse(self.tanker.is_basic_attack_animating)
+
     def test_attack_animation_lasts_the_attack_interval(self):
         self.move_player_to_contact()
         self.tanker.update(0.01)
@@ -234,18 +308,134 @@ class TankerAnimationTests(unittest.TestCase):
         self.tanker.update(0.02)
         self.assertFalse(self.tanker.is_die_animating)
 
-    def test_jump_attack_is_animation_only_and_deals_no_damage(self):
-        self.move_player_to_contact()
-
-        self.assertTrue(self.tanker.play_jump_attack())
+    def test_jump_attack_uses_random_point_and_radius_damage(self):
+        self.player.x = 200.0
+        self.player.y = 0.0
+        with patch("enemy_types.random.uniform", side_effect=[0.0, 100.0]):
+            self.assertTrue(self.tanker.play_jump_attack())
         self.assertTrue(self.tanker.is_jump_attack_animating)
         self.assertEqual(self.tanker.animation_frame_rect[1], 138)
+        self.assertEqual(
+            self.tanker._jump_attack_center,
+            (self.player.x + TANKER_JUMP_ATTACK_TARGET_RADIUS, 0.0),
+        )
+        self.assertEqual(TANKER_JUMP_ATTACK_TARGET_DIAMETER, 200.0)
+        self.assertEqual(TANKER_JUMP_ATTACK_DIAMETER, 400.0)
+        self.assertEqual(TANKER_JUMP_ATTACK_RADIUS, 200.0)
+        start_x = self.tanker.x
 
-        self.tanker.update(TANKER_JUMP_ATTACK_SECONDS - 0.01)
+        hit_frame_time = (
+            TANKER_JUMP_ATTACK_WINDUP_SECONDS
+            + TANKER_JUMP_ATTACK_DIVE_SECONDS * 6 / 7
+        )
+        self.tanker.update(hit_frame_time - 0.01)
         self.assertTrue(self.tanker.is_jump_attack_animating)
+        self.assertGreater(self.tanker.x, start_x)
+        self.assertEqual(self.player.damage_taken, [])
 
         self.tanker.update(0.02)
+        self.assertEqual(self.player.damage_taken, [self.tanker.attack_damage])
+        self.tanker.update(TANKER_JUMP_ATTACK_SECONDS)
         self.assertFalse(self.tanker.is_jump_attack_animating)
+        self.assertEqual(len(self.player.damage_taken), 1)
+
+    def test_bullets_can_hit_tanker_during_jump_windup(self):
+        self.assertTrue(self.tanker.play_jump_attack())
+        bullet = Bullet(
+            self.tanker.x,
+            self.tanker.y,
+            0.0,
+            image=object(),
+            speed=0.0,
+            damage=1,
+        )
+        game_world.add_object(self.tanker, depth=1)
+        game_world.add_object(bullet, depth=1)
+
+        bullet.update(0.0)
+
+        self.assertIs(bullet.hit_target, self.tanker)
+        self.assertEqual(self.tanker.hp, self.tanker.max_hp - 1)
+        self.assertTrue(self.tanker.is_bullet_hit_animating)
+
+    def test_bullets_cannot_hit_tanker_during_jump_movement(self):
+        self.assertTrue(self.tanker.play_jump_attack())
+        self.tanker.update(TANKER_JUMP_ATTACK_WINDUP_SECONDS + 0.01)
+        self.assertFalse(self.tanker.is_hittable)
+        bullet = Bullet(
+            self.tanker.x,
+            self.tanker.y,
+            0.0,
+            image=object(),
+            speed=0.0,
+            damage=1,
+        )
+        game_world.add_object(self.tanker, depth=1)
+        game_world.add_object(bullet, depth=1)
+
+        bullet.update(0.0)
+
+        self.assertIsNone(bullet.hit_target)
+        self.assertEqual(self.tanker.hp, self.tanker.max_hp)
+        self.assertTrue(self.tanker.is_jump_attack_animating)
+        self.tanker.update(
+            TANKER_JUMP_ATTACK_HIT_TIME
+            - TANKER_JUMP_ATTACK_WINDUP_SECONDS
+            - 0.01
+        )
+        self.assertTrue(self.tanker.is_hittable)
+
+    def test_jump_attack_warning_changes_from_yellow_to_red_then_hides(self):
+        with patch("enemy_types.random.uniform", side_effect=[0.0, 0.0]):
+            self.assertTrue(self.tanker.play_jump_attack())
+        self.assertEqual(
+            self.tanker.jump_attack_warning[3:],
+            TANKER_JUMP_ATTACK_WARNING_YELLOW,
+        )
+
+        self.tanker.update(TANKER_JUMP_ATTACK_WINDUP_SECONDS)
+        self.assertEqual(
+            self.tanker.jump_attack_warning[3:],
+            TANKER_JUMP_ATTACK_WARNING_RED,
+        )
+
+        self.tanker.update(TANKER_JUMP_ATTACK_HIT_TIME - TANKER_JUMP_ATTACK_WINDUP_SECONDS)
+        self.assertIsNone(self.tanker.jump_attack_warning)
+
+    def test_distant_spawn_moves_for_five_seconds_before_jumping(self):
+        tanker = self.make_tanker(distance=2000.0, move_speed=100.0)
+        start_x = tanker.x
+
+        tanker.update(TANKER_JUMP_ATTACK_SPAWN_GRACE_SECONDS - 0.1)
+
+        self.assertGreater(tanker.x, start_x)
+        self.assertGreater(tanker._jump_attack_spawn_grace_remaining, 0.0)
+        self.assertFalse(tanker.is_jump_attack_animating)
+
+        tanker.update(0.1)
+        self.assertEqual(tanker._jump_attack_spawn_grace_remaining, 0.0)
+        self.assertTrue(tanker.is_jump_attack_animating)
+
+    def test_distant_spawn_uses_basic_attack_if_it_reaches_range_in_five_seconds(self):
+        tanker = self.make_tanker(distance=600.0, move_speed=200.0)
+
+        tanker.update(0.5)
+
+        self.assertEqual(tanker._jump_attack_spawn_grace_remaining, 0.0)
+        self.assertFalse(tanker.is_basic_attack_animating)
+        self.assertFalse(tanker.is_jump_attack_animating)
+
+    def test_jump_attack_misses_if_player_leaves_landing_area(self):
+        self.move_player_to_contact()
+        with patch("enemy_types.random.uniform", side_effect=[0.0, 0.0]):
+            self.assertTrue(self.tanker.play_jump_attack())
+        self.player.x = (
+            self.tanker._jump_attack_center[0]
+            + TANKER_JUMP_ATTACK_RADIUS
+            + 1.0
+        )
+
+        self.tanker.update(TANKER_JUMP_ATTACK_HIT_TIME)
         self.assertEqual(self.player.damage_taken, [])
 
     def test_without_sheet_uses_legacy_static_behavior(self):
