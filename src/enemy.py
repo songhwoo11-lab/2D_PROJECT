@@ -67,7 +67,7 @@ ENEMY_STATS = {
         30,
         8,
         0.8,
-        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
+        17.5 * KMH_TO_PIXELS_PER_SECOND,  # 17.5 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=100,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
@@ -77,7 +77,7 @@ ENEMY_STATS = {
         50,
         15,
         1.5,
-        17 * KMH_TO_PIXELS_PER_SECOND,  # 17 km/h
+        18.5 * KMH_TO_PIXELS_PER_SECOND,  # 18.5 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=200,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
@@ -87,7 +87,7 @@ ENEMY_STATS = {
         60,
         5,
         2.0,
-        15 * KMH_TO_PIXELS_PER_SECOND,  # 15 km/h
+        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
         ENEMY_DEFAULT_RADIUS * 2,
         attack_range=150,
     ),
@@ -96,7 +96,7 @@ ENEMY_STATS = {
         20,
         10,
         0.5,
-        18 * KMH_TO_PIXELS_PER_SECOND,  # 18 km/h
+        19 * KMH_TO_PIXELS_PER_SECOND,  # 19 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=100,
         hitbox_radius=ASSASSIN_HITBOX_RADIUS,
@@ -106,7 +106,7 @@ ENEMY_STATS = {
         40,
         10,
         1.2,
-        16 * KMH_TO_PIXELS_PER_SECOND,  # 16 km/h
+        18 * KMH_TO_PIXELS_PER_SECOND,  # 18 km/h
         ENEMY_DEFAULT_RADIUS,
         attack_range=600,
     ),

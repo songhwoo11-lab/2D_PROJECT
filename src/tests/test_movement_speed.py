@@ -17,11 +17,11 @@ from player import Player
 
 
 ENEMY_SPEED_KMH = {
-    EnemyType.BASIC: 16.0,
-    EnemyType.EXPLOSIVE: 17.0,
-    EnemyType.TANKER: 15.0,
-    EnemyType.ARCHER: 16.0,
-    EnemyType.ASSASSIN: 18.0,
+    EnemyType.BASIC: 17.5,
+    EnemyType.EXPLOSIVE: 18.5,
+    EnemyType.TANKER: 16.0,
+    EnemyType.ASSASSIN: 19.0,
+    EnemyType.ARCHER: 18.0,
 }
 
 
