@@ -1386,7 +1386,7 @@ class TitleFlowTests(unittest.TestCase):
         self.assertEqual(self.app.scene_kind, "title")
 
     def test_exit_game_button_opens_the_exit_confirmation_dialog(self):
-        click_title_button(self.app, 3)
+        click_title_button(self.app, 4)
 
         self.assertTrue(self.app.handle_scene_action())
 
@@ -1396,7 +1396,7 @@ class TitleFlowTests(unittest.TestCase):
         self.assertEqual(self.app.scene_kind, "title")
 
     def test_title_exit_confirmation_yes_closes_the_game(self):
-        click_title_button(self.app, 3)
+        click_title_button(self.app, 4)
         self.assertTrue(self.app.handle_scene_action())
 
         click_exit_dialog_button(self.app, EXIT_DIALOG_YES_RECT)
@@ -1404,7 +1404,7 @@ class TitleFlowTests(unittest.TestCase):
         self.assertFalse(self.app.running)
 
     def test_title_exit_confirmation_no_returns_to_the_title(self):
-        click_title_button(self.app, 3)
+        click_title_button(self.app, 4)
         self.assertTrue(self.app.handle_scene_action())
 
         click_exit_dialog_button(self.app, EXIT_DIALOG_NO_RECT)

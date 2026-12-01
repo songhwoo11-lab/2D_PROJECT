@@ -50,7 +50,7 @@ class TitleLayoutTests(unittest.TestCase):
     def test_buttons_are_centered_and_listed_in_order(self):
         self.assertEqual(
             tuple(label for label, _ in TITLE_ACTIONS),
-            ("Game Start", "Setting", "Reset Game", "Exit Game"),
+            ("Game Start", "Setting", "Tutorial", "Reset Game", "Exit Game"),
         )
         for index in range(len(TITLE_ACTIONS)):
             rect = button_rect(index)
@@ -92,7 +92,7 @@ class TitleLayoutTests(unittest.TestCase):
         self.assertEqual(draw_rectangle.call_count, len(TITLE_ACTIONS))
         self.assertEqual(
             [call.args[3] for call in draw_text.call_args_list],
-            ["Game Start", "Setting", "Reset Game", "Exit Game"],
+            ["Game Start", "Setting", "Tutorial", "Reset Game", "Exit Game"],
         )
         for call in draw_text.call_args_list:
             self.assertEqual(call.args[4], TITLE_BUTTON_TEXT_COLOR)
@@ -156,16 +156,18 @@ class TitleLayoutTests(unittest.TestCase):
                 TITLE_BUTTON_COLOR,
                 TITLE_BUTTON_HOVER_COLOR,
                 TITLE_BUTTON_COLOR,
+                TITLE_BUTTON_COLOR,
             ],
         )
 
 
 class TitleInputTests(unittest.TestCase):
-    def test_each_button_requests_its_matching_action(self):
+    def test_buttons_request_only_their_configured_actions(self):
         scene = TitleScene()
         expected = (
             GAME_START_ACTION,
             SETTINGS_ACTION,
+            None,
             RESET_GAME_ACTION,
             EXIT_GAME_ACTION,
         )
@@ -179,6 +181,20 @@ class TitleInputTests(unittest.TestCase):
             else:
                 self.assertEqual(scene.pending_action, action)
             scene.pending_action = None
+
+    def test_tutorial_button_has_no_action_yet(self):
+        scene = TitleScene()
+        tutorial_index = next(
+            index
+            for index, (label, _) in enumerate(TITLE_ACTIONS)
+            if label == "Tutorial"
+        )
+
+        click_button(scene, tutorial_index)
+
+        self.assertEqual(scene.hover_index, tutorial_index)
+        self.assertEqual(scene.mode, "menu")
+        self.assertIsNone(scene.pending_action)
 
     def test_clicking_outside_the_buttons_does_nothing(self):
         scene = TitleScene()
@@ -236,7 +252,9 @@ class TitleInputTests(unittest.TestCase):
         scene.key_up("down")
         scene.key_down("down")
         scene.key_up("down")
-        self.assertEqual(scene.hover_index, 2)
+        scene.key_down("down")
+        scene.key_up("down")
+        self.assertEqual(scene.hover_index, RESET_BUTTON_INDEX)
 
         scene.key_down("return")
 

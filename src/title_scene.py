@@ -12,6 +12,7 @@ EXIT_GAME_ACTION = "exit_game"
 TITLE_ACTIONS = (
     ("Game Start", GAME_START_ACTION),
     ("Setting", SETTINGS_ACTION),
+    ("Tutorial", None),
     ("Reset Game", RESET_GAME_ACTION),
     ("Exit Game", EXIT_GAME_ACTION),
 )
@@ -242,7 +243,9 @@ class TitleScene:
         if index == RESET_BUTTON_INDEX:
             self.mode = "confirm"
             return
-        self.pending_action = TITLE_ACTIONS[index][1]
+        action = TITLE_ACTIONS[index][1]
+        if action is not None:
+            self.pending_action = action
 
     def mouse_move(self, screen_x, screen_y):
         if self.mode != "menu":
