@@ -479,6 +479,9 @@ class GameApp:
         self.assets["archer_animation_sheet_image"] = pico2d.load_image(
             str(directory / "bow_skel_animation_sheet.png")
         )
+        self.assets["tanker_animation_sheet_image"] = pico2d.load_image(
+            str(directory / "tanker_skel_animation_sheet.png")
+        )
         self.audio.set_loader(pico2d.load_music)
         self.audio.set_sound_loader(pico2d.load_wav)
 
@@ -564,6 +567,9 @@ class GameApp:
             ),
             archer_animation_sheet=self.assets.get(
                 "archer_animation_sheet_image"
+            ),
+            tanker_animation_sheet=self.assets.get(
+                "tanker_animation_sheet_image"
             ),
         )
 

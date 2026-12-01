@@ -195,6 +195,7 @@ class BattleScene:
         basic_animation_sheet=None,
         explosive_animation_sheet=None,
         archer_animation_sheet=None,
+        tanker_animation_sheet=None,
     ):
         self.player = player
         self.gun = gun
@@ -213,6 +214,7 @@ class BattleScene:
         self.basic_animation_sheet = basic_animation_sheet
         self.explosive_animation_sheet = explosive_animation_sheet
         self.archer_animation_sheet = archer_animation_sheet
+        self.tanker_animation_sheet = tanker_animation_sheet
         self.enemy_draw_rectangle = enemy_draw_rectangle
         self.enemy_draw_circle = enemy_draw_circle
         self.arrow_image = arrow_image
@@ -349,6 +351,7 @@ class BattleScene:
             basic_animation_sheet=self.basic_animation_sheet,
             explosive_animation_sheet=self.explosive_animation_sheet,
             archer_animation_sheet=self.archer_animation_sheet,
+            tanker_animation_sheet=self.tanker_animation_sheet,
         )
         game_world.add_object(enemy, depth=1)
         return enemy

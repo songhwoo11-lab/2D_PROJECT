@@ -231,6 +231,7 @@ def make_scene(
     basic_animation_sheet=None,
     explosive_animation_sheet=None,
     archer_animation_sheet=None,
+    tanker_animation_sheet=None,
 ):
     scene = BattleScene(
         Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
@@ -249,6 +250,7 @@ def make_scene(
         basic_animation_sheet=basic_animation_sheet,
         explosive_animation_sheet=explosive_animation_sheet,
         archer_animation_sheet=archer_animation_sheet,
+        tanker_animation_sheet=tanker_animation_sheet,
     )
     scene.wave_director = WaveDirector(
         total_waves=total_waves,
@@ -321,6 +323,22 @@ class BattleSceneWaveTests(unittest.TestCase):
         scene = make_scene(total_waves=1, spawn_rate=1000, basic_animation_sheet=sheet)
 
         enemy = scene.spawn_enemy(EnemyType.BASIC, 100.0, 100.0)
+
+        self.assertIs(enemy.animation_sheet, sheet)
+
+    def test_tanker_animation_sheet_is_passed_to_spawned_tanker_enemies(self):
+        sheet = AnimationSheetStub()
+        scene = make_scene(
+            total_waves=1,
+            spawn_rate=1000,
+            tanker_animation_sheet=sheet,
+        )
+
+        enemy = scene.spawn_enemy(
+            EnemyType.TANKER,
+            scene.player.x + 400.0,
+            scene.player.y,
+        )
 
         self.assertIs(enemy.animation_sheet, sheet)
 

@@ -85,6 +85,21 @@ EXPLOSIVE_DIE_ANIMATION_SECONDS = (
 )
 LEGACY_EXPLOSION_ANIMATION_SECONDS = 0.8
 
+TANKER_ANIMATION_FRAME_WIDTH = 128
+TANKER_ANIMATION_FRAME_HEIGHT = 136
+TANKER_ANIMATION_COLUMNS = 16
+TANKER_ANIMATION_FRAMES_PER_ACTION = 16
+TANKER_ANIMATION_SHEET_HEIGHT = 682
+TANKER_ANIMATION_FRAME_SECONDS = 0.1
+# 기본 공격 8번째 프레임(0부터 세는 인덱스 7)에서 플레이어 피격 판정을 낸다.
+TANKER_BASIC_ATTACK_HIT_FRAME = 7
+TANKER_BULLET_HIT_SECONDS = 0.3
+TANKER_DIE_SECONDS = 0.5
+# 점프 공격은 아직 게임 로직 없이 애니메이션만 재생한다.
+TANKER_JUMP_ATTACK_SECONDS = (
+    TANKER_ANIMATION_FRAME_SECONDS * TANKER_ANIMATION_FRAMES_PER_ACTION
+)
+
 ARCHER_ANIMATION_FRAME_WIDTH = 128
 ARCHER_ANIMATION_FRAME_HEIGHT = 170
 ARCHER_ANIMATION_COLUMNS = 16
@@ -124,6 +139,18 @@ class BasicAnimation(Enum):
     BULLET_HIT = 2
     DIE = 3
     DIE2 = 4
+
+    @property
+    def row(self):
+        return self.value
+
+
+class TankerAnimation(Enum):
+    WALK = 0
+    BASIC_ATTACK = 1
+    BULLET_HIT = 2
+    JUMP_ATTACK = 3
+    DIE = 4
 
     @property
     def row(self):
@@ -480,8 +507,110 @@ class BasicEnemy(Enemy):
             self.draw_health_bar(x, y)
 
 
+TANKER_ANIMATION_FRAME_BOXES = {
+    TankerAnimation.WALK: (
+        (33, 10, 80, 103),
+        (32, 10, 78, 103),
+        (30, 10, 82, 103),
+        (39, 10, 72, 104),
+        (43, 10, 67, 109),
+        (42, 11, 68, 108),
+        (44, 10, 66, 105),
+        (38, 10, 74, 104),
+        (37, 10, 73, 104),
+        (36, 10, 75, 103),
+        (37, 10, 75, 104),
+        (37, 11, 74, 104),
+        (39, 13, 72, 105),
+        (39, 13, 72, 105),
+        (38, 11, 73, 104),
+        (33, 10, 80, 104),
+    ),
+    TankerAnimation.BASIC_ATTACK: (
+        (33, 19, 80, 103),
+        (32, 19, 74, 102),
+        (32, 19, 72, 102),
+        (31, 19, 75, 102),
+        (32, 19, 76, 102),
+        (36, 20, 92, 103),
+        (40, 19, 92, 98),
+        (34, 19, 97, 94),
+        (33, 19, 94, 88),
+        (32, 19, 92, 92),
+        (35, 19, 75, 99),
+        (37, 19, 70, 102),
+        (38, 19, 79, 102),
+        (37, 19, 77, 102),
+        (35, 19, 78, 102),
+        (34, 19, 78, 103),
+    ),
+    TankerAnimation.BULLET_HIT: (
+        (33, 28, 80, 102),
+        (32, 28, 76, 101),
+        (37, 27, 72, 100),
+        (36, 28, 76, 96),
+        (36, 28, 81, 95),
+        (36, 28, 82, 89),
+        (36, 28, 82, 85),
+        (36, 28, 82, 84),
+        (38, 29, 80, 88),
+        (42, 28, 69, 98),
+        (39, 28, 72, 99),
+        (37, 28, 74, 99),
+        (38, 28, 74, 100),
+        (38, 28, 73, 100),
+        (36, 28, 77, 101),
+        (34, 28, 79, 102),
+    ),
+    TankerAnimation.JUMP_ATTACK: (
+        (32, 35, 81, 104),
+        (30, 34, 83, 95),
+        (29, 32, 86, 87),
+        (30, 30, 85, 82),
+        (33, 42, 83, 96),
+        (33, 56, 80, 96),
+        (33, 59, 84, 97),
+        (34, 50, 82, 97),
+        (27, 33, 88, 95),
+        (26, 27, 88, 90),
+        (9, 23, 119, 85),
+        (15, 24, 109, 84),
+        (26, 27, 91, 90),
+        (30, 33, 86, 91),
+        (35, 34, 78, 101),
+        (34, 35, 78, 104),
+    ),
+    TankerAnimation.DIE: (
+        (33, 42, 80, 104),
+        (34, 40, 79, 103),
+        (35, 36, 75, 101),
+        (33, 35, 85, 87),
+        (32, 35, 84, 77),
+        (25, 33, 93, 66),
+        (23, 33, 97, 57),
+        (19, 32, 101, 56),
+        (19, 32, 101, 54),
+        (20, 32, 99, 57),
+        (22, 31, 96, 63),
+        (23, 32, 93, 77),
+        (27, 32, 87, 77),
+        (30, 33, 82, 76),
+        (30, 34, 78, 63),
+        (30, 35, 74, 62),
+    ),
+}
+
+
 class TankerEnemy(Enemy):
-    def __init__(self, x, y, image=None, player=None, draw_rectangle=None):
+    def __init__(
+        self,
+        x,
+        y,
+        image=None,
+        player=None,
+        draw_rectangle=None,
+        animation_sheet=None,
+    ):
         super().__init__(
             x,
             y,
@@ -490,6 +619,288 @@ class TankerEnemy(Enemy):
             player=player,
             draw_rectangle=draw_rectangle,
         )
+        self.animation_sheet = animation_sheet
+        self.facing_left = False
+        self._animation_action = TankerAnimation.WALK
+        self._animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = 0.0
+        self._basic_attack_hit_done = False
+        self._pending_attack_resume_elapsed = None
+
+    @property
+    def _animation_enabled(self):
+        return hasattr(self.animation_sheet, "clip_composite_draw")
+
+    @property
+    def animation_frame_rect(self):
+        left = self._animation_frame * TANKER_ANIMATION_FRAME_WIDTH
+        bottom = TANKER_ANIMATION_SHEET_HEIGHT - (
+            self._animation_action.row + 1
+        ) * TANKER_ANIMATION_FRAME_HEIGHT
+        return (
+            left,
+            bottom,
+            TANKER_ANIMATION_FRAME_WIDTH,
+            TANKER_ANIMATION_FRAME_HEIGHT,
+        )
+
+    @property
+    def animation_frame_box(self):
+        frames = TANKER_ANIMATION_FRAME_BOXES[self._animation_action]
+        index = min(max(self._animation_frame, 0), len(frames) - 1)
+        return frames[index]
+
+    @property
+    def is_basic_attack_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is TankerAnimation.BASIC_ATTACK
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_bullet_hit_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is TankerAnimation.BULLET_HIT
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_jump_attack_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is TankerAnimation.JUMP_ATTACK
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_die_animating(self):
+        return (
+            self._animation_enabled
+            and self._animation_action is TankerAnimation.DIE
+            and self._animation_duration > 0
+            and self._animation_elapsed < self._animation_duration
+        )
+
+    @property
+    def is_animation_busy(self):
+        return (
+            self.is_basic_attack_animating
+            or self.is_bullet_hit_animating
+            or self.is_jump_attack_animating
+            or self.is_die_animating
+        )
+
+    def take_damage(self, amount, source=None):
+        was_alive = self.is_alive
+        defeated = super().take_damage(amount, source=source)
+        if amount <= 0 or not was_alive:
+            return defeated
+        if defeated:
+            if self._animation_enabled:
+                self._set_animation(TankerAnimation.DIE, TANKER_DIE_SECONDS)
+            return defeated
+        if not self._animation_enabled:
+            return defeated
+        if self.is_basic_attack_animating:
+            self._pending_attack_resume_elapsed = self._animation_elapsed
+        self._set_animation(
+            TankerAnimation.BULLET_HIT,
+            TANKER_BULLET_HIT_SECONDS,
+        )
+        return defeated
+
+    def update(self, delta_time):
+        if not self._animation_enabled:
+            super().update(delta_time)
+            return
+        if not self.is_alive:
+            self._advance_animation(delta_time)
+            return
+        if self.player is None or self.player.is_defeated:
+            self._advance_animation(delta_time)
+            return
+        basic_attack_was_animating = self.is_basic_attack_animating
+        self._advance_animation(delta_time)
+        if basic_attack_was_animating and not self.is_animation_busy:
+            return
+        if self.is_animation_busy:
+            return
+        self._update_attack_cooldown(delta_time)
+        touching = self._move_toward_player(delta_time)
+        self._update_facing(self.player.x - self.x)
+        if touching:
+            self._begin_basic_attack(delta_time)
+
+    def _set_animation(self, action, duration=0.0):
+        self._animation_action = action
+        self._animation_frame = 0
+        self._animation_elapsed = 0.0
+        self._animation_duration = max(0.0, duration)
+
+    def _advance_animation(self, delta_time):
+        if self._animation_duration <= 0:
+            self._advance_walk_animation(delta_time)
+            return
+        self._animation_elapsed = min(
+            self._animation_duration,
+            self._animation_elapsed + delta_time,
+        )
+        frame_seconds = max(
+            1e-9,
+            self._animation_duration / TANKER_ANIMATION_FRAMES_PER_ACTION,
+        )
+        self._animation_frame = min(
+            TANKER_ANIMATION_FRAMES_PER_ACTION - 1,
+            int(self._animation_elapsed / frame_seconds + 1e-9),
+        )
+        self._handle_animation_frame()
+        if self._animation_elapsed >= self._animation_duration:
+            self._finish_animation()
+
+    def _advance_walk_animation(self, delta_time):
+        self._animation_elapsed += delta_time
+        steps = int(
+            self._animation_elapsed / TANKER_ANIMATION_FRAME_SECONDS + 1e-9
+        )
+        if steps == 0:
+            return
+        self._animation_elapsed -= steps * TANKER_ANIMATION_FRAME_SECONDS
+        self._animation_frame = (
+            self._animation_frame + steps
+        ) % TANKER_ANIMATION_FRAMES_PER_ACTION
+
+    def _handle_animation_frame(self):
+        if (
+            self._animation_action is TankerAnimation.BASIC_ATTACK
+            and not self._basic_attack_hit_done
+            and self._animation_frame >= TANKER_BASIC_ATTACK_HIT_FRAME
+        ):
+            self._basic_attack_hit_done = True
+            self._apply_melee_damage()
+
+    def _finish_animation(self):
+        finished_action = self._animation_action
+        if finished_action is TankerAnimation.DIE:
+            self._animation_duration = 0.0
+            return
+        if (
+            finished_action is TankerAnimation.BULLET_HIT
+            and self._pending_attack_resume_elapsed is not None
+        ):
+            elapsed = self._pending_attack_resume_elapsed
+            self._pending_attack_resume_elapsed = None
+            self._animation_action = TankerAnimation.BASIC_ATTACK
+            self._animation_elapsed = elapsed
+            self._animation_duration = self.attack_interval
+            frame_seconds = max(
+                1e-9,
+                self._animation_duration / TANKER_ANIMATION_FRAMES_PER_ACTION,
+            )
+            self._animation_frame = min(
+                TANKER_ANIMATION_FRAMES_PER_ACTION - 1,
+                int(elapsed / frame_seconds + 1e-9),
+            )
+            return
+        self._set_animation(TankerAnimation.WALK)
+
+    def _begin_basic_attack(self, delta_time):
+        self._update_facing(self.player.x - self.x)
+        self._basic_attack_hit_done = False
+        self._set_animation(
+            TankerAnimation.BASIC_ATTACK,
+            self.attack_interval,
+        )
+        self._advance_animation(delta_time)
+
+    def play_jump_attack(self, delta_time=0.0):
+        """Play the jump-attack animation; no gameplay logic is wired yet."""
+        if not self._animation_enabled or not self.is_alive:
+            return False
+        self._set_animation(
+            TankerAnimation.JUMP_ATTACK,
+            TANKER_JUMP_ATTACK_SECONDS,
+        )
+        self._advance_animation(delta_time)
+        return True
+
+    def _apply_melee_damage(self):
+        if self.player is None or self.player.is_defeated:
+            return
+        if not self._is_touching_player():
+            return
+        self.player.take_damage(self.attack_damage)
+        self._attack_cooldown_remaining = self.attack_interval
+
+    def _is_touching_player(self):
+        distance = math.hypot(self.player.x - self.x, self.player.y - self.y)
+        contact_distance = self.radius + self.player.radius
+        return distance <= contact_distance + DISTANCE_EPSILON or distance == 0
+
+    def _update_facing(self, direction_x):
+        if abs(direction_x) <= DISTANCE_EPSILON:
+            return
+        self.facing_left = direction_x < 0.0
+
+    def draw(self):
+        if not self._animation_enabled:
+            super().draw()
+            return
+        if self.is_alive and self.draw_rectangle is None:
+            raise RuntimeError(
+                "TankerEnemy.draw requires a rectangle drawing function"
+            )
+        x, y = self._screen_position or (self.x, self.y)
+        size = self.radius * 2
+        texture = getattr(self.animation_sheet, "texture", None)
+        tinted_texture = self._apply_stat_tint(texture=texture)
+        try:
+            left, bottom, _, _ = self.animation_frame_rect
+            offset_x, offset_y, box_width, box_height = (
+                self.animation_frame_box
+            )
+            scale_x = size / TANKER_ANIMATION_FRAME_WIDTH
+            scale_y = size / TANKER_ANIMATION_FRAME_HEIGHT
+            draw_width = box_width * scale_x
+            draw_height = box_height * scale_y
+            if self.facing_left:
+                dest_x = (
+                    x
+                    - size / 2
+                    + (
+                        TANKER_ANIMATION_FRAME_WIDTH
+                        - offset_x
+                        - box_width
+                    )
+                    * scale_x
+                    + draw_width / 2
+                )
+                flip = "h"
+            else:
+                dest_x = x - size / 2 + offset_x * scale_x + draw_width / 2
+                flip = ""
+            dest_y = y - size / 2 + offset_y * scale_y + draw_height / 2
+            self.animation_sheet.clip_composite_draw(
+                left + offset_x,
+                bottom + offset_y,
+                box_width,
+                box_height,
+                0.0,
+                flip,
+                dest_x,
+                dest_y,
+                draw_width,
+                draw_height,
+            )
+        finally:
+            self._restore_stat_tint(tinted_texture)
+        if self.is_alive:
+            self.draw_health_bar(x, y)
 
 
 class AssassinEnemy(Enemy):
@@ -1906,6 +2317,7 @@ def create_enemy(
     basic_animation_sheet=None,
     explosive_animation_sheet=None,
     archer_animation_sheet=None,
+    tanker_animation_sheet=None,
 ):
     try:
         enemy_class = ENEMY_CLASSES[enemy_type]
@@ -1932,4 +2344,6 @@ def create_enemy(
         kwargs["revive_random_source"] = revive_random_source
         kwargs["on_revive"] = on_revive
         kwargs["animation_sheet"] = basic_animation_sheet
+    if enemy_type is EnemyType.TANKER:
+        kwargs["animation_sheet"] = tanker_animation_sheet
     return enemy_class(x, y, **kwargs)
