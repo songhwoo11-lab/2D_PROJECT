@@ -608,6 +608,7 @@ class GameApp:
             ammo_image=self.assets.get("ammo_image"),
             health_image=self.assets.get("health_image"),
             cooling_image=self.assets.get("cooling_image"),
+            audio=self.audio,
         )
 
     def switch_scene(self, kind, portal_transition=False):

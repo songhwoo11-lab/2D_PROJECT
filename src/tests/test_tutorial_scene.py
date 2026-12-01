@@ -1,5 +1,6 @@
 import unittest
 
+from audio import PISTOL_SHOT_SOUND_FILE
 import game_world
 from enemy import EnemyType
 from game_config import SCREEN_HEIGHT, SCREEN_WIDTH, WORLD_HEIGHT, WORLD_WIDTH
@@ -27,6 +28,14 @@ class FakeImage:
 class FakeFont:
     def draw(self, *args):
         pass
+
+
+class RecordingAudio:
+    def __init__(self):
+        self.events = []
+
+    def play_sound(self, name, target_duration=None):
+        self.events.append(("play_sound", name, target_duration))
 
 
 class TutorialSceneTests(unittest.TestCase):
@@ -85,6 +94,24 @@ class TutorialSceneTests(unittest.TestCase):
         self.scene.key_down("escape")
 
         self.assertTrue(self.scene.exit_requested)
+
+    def test_tutorial_plays_shot_effect_without_battle_music(self):
+        audio = RecordingAudio()
+        scene = TutorialScene(
+            Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2),
+            Gun(),
+            FakeBackground(),
+            audio=audio,
+        )
+        self.addCleanup(scene.close)
+
+        scene.mouse_down("left")
+        scene.update(0.0)
+
+        self.assertEqual(
+            audio.events,
+            [("play_sound", PISTOL_SHOT_SOUND_FILE, None)],
+        )
 
     def test_target_flips_to_face_player(self):
         self.scene.target.draw()

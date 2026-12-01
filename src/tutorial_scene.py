@@ -91,12 +91,14 @@ class TutorialScene(BattleScene):
     """A safe practice area that teaches movement and weapon controls."""
 
     def __init__(self, player, gun, background, **kwargs):
+        audio = kwargs.pop("audio", None)
         enemy_images = kwargs.get("enemy_images") or {}
         enemy_draw_rectangle = kwargs.get("enemy_draw_rectangle")
         kwargs["total_waves"] = 1
         kwargs["wave_spawn_rate"] = 1.0
         kwargs["audio"] = None
         super().__init__(player, gun, background, **kwargs)
+        self.audio = audio
 
         self.start_countdown_remaining = 0.0
         self.wave_banner_text = ""
