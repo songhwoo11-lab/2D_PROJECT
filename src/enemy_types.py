@@ -2095,8 +2095,8 @@ class ArcherEnemy(Enemy):
 
 
 class ExplosiveEnemy(Enemy):
-    PLAYER_ATTACK_RADIUS = 200.0
-    DEATH_EXPLOSION_RADIUS = 200.0
+    PLAYER_ATTACK_RADIUS = 300.0
+    DEATH_EXPLOSION_RADIUS = 300.0
     SELF_DETONATION_RANGE_COLOR = (255, 80, 40, 160)
 
     def __init__(

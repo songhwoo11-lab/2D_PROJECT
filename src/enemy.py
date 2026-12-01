@@ -79,7 +79,7 @@ ENEMY_STATS = {
         1.5,
         17 * KMH_TO_PIXELS_PER_SECOND,  # 17 km/h
         ENEMY_DEFAULT_RADIUS,
-        attack_range=100,
+        attack_range=200,
         hitbox_radius=SMALL_ENEMY_HITBOX_RADIUS,
     ),
     EnemyType.TANKER: EnemyStats(

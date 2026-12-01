@@ -932,9 +932,10 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
     def tearDown(self):
         game_world.clear()
 
-    def test_both_explosion_radii_are_200_px(self):
-        self.assertEqual(ExplosiveEnemy.PLAYER_ATTACK_RADIUS, 200.0)
-        self.assertEqual(ExplosiveEnemy.DEATH_EXPLOSION_RADIUS, 200.0)
+    def test_explosive_recognition_range_is_200px_and_both_radii_are_300px(self):
+        self.assertEqual(ENEMY_STATS[EnemyType.EXPLOSIVE].attack_range, 200.0)
+        self.assertEqual(ExplosiveEnemy.PLAYER_ATTACK_RADIUS, 300.0)
+        self.assertEqual(ExplosiveEnemy.DEATH_EXPLOSION_RADIUS, 300.0)
 
     def test_player_attack_uses_the_new_radius(self):
         enemy = ExplosiveEnemy(
@@ -949,7 +950,7 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
-        self.assertEqual(explosion.radius, 200.0)
+        self.assertEqual(explosion.radius, 300.0)
         self.assertEqual(explosion.target.value, "player")
         self.assertFalse(enemy.is_alive)
 
@@ -966,7 +967,7 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         explosion = FakeExplosion.calls[0]
-        self.assertEqual(explosion.radius, 200.0)
+        self.assertEqual(explosion.radius, 300.0)
         self.assertEqual(explosion.target.value, "enemies")
         self.assertEqual(
             explosion.damage,
@@ -1089,6 +1090,24 @@ class ExplosiveAnimationTests(unittest.TestCase):
         self.assertFalse(enemy.shows_attack_range)
         enemy.draw()
         self.assertEqual(len(circles), 1)
+
+    def test_self_detonation_starts_at_200px_recognition_range(self):
+        player = FakePlayer()
+        player.x = 201.0
+        enemy = self.make_enemy(
+            x=0.0,
+            y=0.0,
+            player=player,
+            sheet=FakeAnimationSheet(),
+        )
+        enemy.move_speed = 0.0
+
+        enemy.update(0.0)
+        self.assertFalse(enemy.is_attack_animating)
+
+        player.x = 200.0
+        enemy.update(0.0)
+        self.assertTrue(enemy.is_attack_animating)
 
     def test_self_destruct_attack_is_not_hittable(self):
         player = FakePlayer()
