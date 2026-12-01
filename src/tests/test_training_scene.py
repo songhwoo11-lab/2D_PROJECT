@@ -486,7 +486,7 @@ class TrainingSceneRewardTests(unittest.TestCase):
         self.assertEqual(state.training_records, [])
         self.assertEqual(scene.reward_coins, 0)
 
-    def test_keyboard_early_exit_does_not_pay_a_reward(self):
+    def test_q_does_not_exit_training_or_pay_a_reward(self):
         state = GameState(coins=25)
         scene = TrainingScene(state=state)
         scene.phase = "playing"
@@ -495,7 +495,7 @@ class TrainingSceneRewardTests(unittest.TestCase):
         scene.key_down("q")
         scene.update(1.0)
 
-        self.assertEqual(scene.pending_action, "return_to_lobby")
+        self.assertIsNone(scene.pending_action)
         self.assertEqual(state.coins, 25)
         self.assertEqual(state.training_records, [])
         self.assertEqual(scene.reward_coins, 0)
@@ -591,17 +591,16 @@ class TrainingSceneMusicTests(unittest.TestCase):
             [("stop",), ("play_sound", TRAINING_END_SOUND_FILE)],
         )
 
-    def test_quit_to_lobby_stops_music(self):
+    def test_q_does_not_exit_or_stop_training_music(self):
         scene, audio = self.make_scene()
         scene.update(3.0)
         audio.events.clear()
 
         scene.key_down("q")
 
-        self.assertEqual(
-            audio.events,
-            [("stop",)],
-        )
+        self.assertEqual(audio.events, [])
+        self.assertTrue(scene._training_music_started)
+        self.assertIsNone(scene.pending_action)
 
     def test_pause_quit_to_lobby_does_not_play_the_finish_sound(self):
         scene, audio = self.make_scene()

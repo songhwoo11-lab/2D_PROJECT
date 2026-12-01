@@ -550,10 +550,6 @@ class TrainingScene:
             self.gun.toggle_mode()
         elif key == "r":
             self.gun.start_reload()
-        elif key == "q":
-            self._stop_training_music()
-            self._mark_early_exit()
-            self.pending_action = "return_to_lobby"
 
     def _select_pause_menu_item(self):
         if self.pause_menu_index == 0:
