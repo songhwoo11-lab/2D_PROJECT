@@ -93,6 +93,7 @@ EXPLOSION_EFFECT_SECONDS = 0.38
 PICKUP_COLLECT_EFFECT_SECONDS = 0.28
 WAVE_BANNER_SECONDS = 2.5
 WAVE_STRENGTH_BANNER_SECONDS = 3.5
+VICTORY_SCREEN_DELAY_SECONDS = 0.3
 BATTLE_START_COUNTDOWN_SECONDS = 3.0
 BATTLE_PORTAL_EXIT_SECONDS = 3.0
 BATTLE_PORTAL_EXIT_ROTATIONS = 3.0
@@ -291,6 +292,7 @@ class BattleScene:
         self.start_countdown_remaining = BATTLE_START_COUNTDOWN_SECONDS
         self._countdown_sound_pending = True
         self.waves_cleared = False
+        self.victory_screen_delay_remaining = None
         self.elapsed_time = 0.0
         self.reached_wave = 1
         self.cleared_wave = 0
@@ -821,6 +823,33 @@ class BattleScene:
             if self.clear_time is None:
                 self.clear_time = self.elapsed_time
 
+    def _final_enemy_death_animation_active(self):
+        return any(
+            isinstance(obj, Enemy)
+            and not obj.is_alive
+            and not getattr(obj, "is_reviving", False)
+            and (
+                getattr(obj, "is_die_animating", False)
+                or getattr(obj, "is_explosion_animating", False)
+            )
+            for layer in game_world.world
+            for obj in layer
+        )
+
+    def _update_victory_transition(self, delta_time):
+        if self._final_enemy_death_animation_active():
+            self.victory_screen_delay_remaining = None
+            return
+        if self.victory_screen_delay_remaining is None:
+            self.victory_screen_delay_remaining = VICTORY_SCREEN_DELAY_SECONDS
+            return
+        self.victory_screen_delay_remaining = max(
+            0.0,
+            self.victory_screen_delay_remaining - delta_time,
+        )
+        if self.victory_screen_delay_remaining <= 1e-9:
+            self._finish(BattleResult.VICTORY)
+
     def key_up(self, key):
         if self._death_input_blocked:
             return
@@ -1019,6 +1048,7 @@ class BattleScene:
         self.wave_banner_remaining = 0.0
         self.start_countdown_remaining = BATTLE_START_COUNTDOWN_SECONDS
         self.waves_cleared = False
+        self.victory_screen_delay_remaining = None
         self.elapsed_time = 0.0
         self.reached_wave = 1
         self.cleared_wave = 0
@@ -1216,8 +1246,10 @@ class BattleScene:
             self.camera.follow(self.player.x, self.player.y)
             self._update_death_camera()
             self._update_player_view()
-            if self.player.is_ready_for_defeat:
+            if self.player.is_ready_for_defeat and not self.waves_cleared:
                 self._finish(BattleResult.DEFEAT)
+            if self.waves_cleared:
+                self._update_victory_transition(delta_time)
             return
 
         self.camera.follow(self.player.x, self.player.y)
@@ -1266,7 +1298,7 @@ class BattleScene:
             self.wave_banner_remaining - delta_time,
         )
         if self.waves_cleared:
-            self._finish(BattleResult.VICTORY)
+            self._update_victory_transition(delta_time)
 
     def _update_gun_recoil(self, delta_time):
         if self.gun_recoil_remaining <= 0.0:

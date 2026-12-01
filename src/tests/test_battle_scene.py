@@ -18,7 +18,11 @@ from audio import (
     RIFLE_SHOT_SOUND_FILE,
     VICTORY_MUSIC_FILE,
 )
-from battle_scene import BattleResult, BattleScene
+from battle_scene import (
+    VICTORY_SCREEN_DELAY_SECONDS,
+    BattleResult,
+    BattleScene,
+)
 import battle_scene
 from bullet import Bullet
 from enemy import (
@@ -33,6 +37,7 @@ from enemy import (
 from enemy_types import (
     ARCHER_DIE_SECONDS,
     ASSASSIN_DIE_SECONDS,
+    BASIC_DIE_SECONDS,
     BASIC_ENEMY_REVIVE_HEALTH_RATIO,
     EXPLOSIVE_ATTACK_FRAMES,
     EXPLOSIVE_ATTACK_HIT_FRAME,
@@ -1010,6 +1015,9 @@ class BattleSceneMusicTests(unittest.TestCase):
         audio.events.clear()
 
         scene.update(0.0)
+        self.assertEqual(audio.events, [])
+
+        scene.update(VICTORY_SCREEN_DELAY_SECONDS)
 
         self.assertEqual(
             audio.events,
@@ -1026,6 +1034,7 @@ class BattleSceneMusicTests(unittest.TestCase):
         audio.events.clear()
 
         scene.update(0.0)
+        scene.update(VICTORY_SCREEN_DELAY_SECONDS)
         scene.update(0.5)
 
         self.assertEqual(
@@ -2537,6 +2546,9 @@ class BattleSceneFlowTests(unittest.TestCase):
         self.scene.waves_cleared = True
 
         self.scene.update(0.0)
+        self.assertFalse(self.scene.finished)
+
+        self.scene.update(VICTORY_SCREEN_DELAY_SECONDS)
 
         self.assertTrue(self.scene.finished)
         self.assertIs(self.scene.result, BattleResult.VICTORY)
@@ -2546,6 +2558,8 @@ class BattleSceneFlowTests(unittest.TestCase):
         self.scene.update(0.0)
         warnings = list(self.scene.spawn_warnings)
 
+        self.scene.update(VICTORY_SCREEN_DELAY_SECONDS)
+        self.assertTrue(self.scene.finished)
         self.scene.update(1.0)
 
         self.assertEqual(self.scene.spawn_warnings, warnings)
@@ -2553,16 +2567,58 @@ class BattleSceneFlowTests(unittest.TestCase):
     def test_enter_after_the_result_requests_leaving(self):
         self.scene.waves_cleared = True
         self.scene.update(0.0)
+        self.scene.update(VICTORY_SCREEN_DELAY_SECONDS)
 
         self.scene.key_down("space")
 
         self.assertTrue(self.scene.exit_requested)
+
+    def test_player_defeat_during_victory_delay_does_not_override_victory(self):
+        self.scene.waves_cleared = True
+        self.scene.update(0.0)
+        self.scene.player.hp = 0
+
+        self.scene.update(VICTORY_SCREEN_DELAY_SECONDS)
+
+        self.assertTrue(self.scene.finished)
+        self.assertIs(self.scene.result, BattleResult.VICTORY)
+
+    def test_victory_waits_for_last_enemy_death_animation_then_0_3_seconds(self):
+        enemy = BasicEnemy(
+            self.scene.player.x + 100,
+            self.scene.player.y,
+            player=self.scene.player,
+            animation_sheet=AnimationSheetStub(),
+            revive_random_source=ReviveRandomStub([1.0]),
+        )
+        enemy.take_damage(enemy.hp)
+        game_world.add_object(enemy, depth=1)
+        self.scene.waves_cleared = True
+
+        self.scene.update(BASIC_DIE_SECONDS / 2)
+
+        self.assertTrue(enemy.is_die_animating)
+        self.assertFalse(self.scene.finished)
+
+        self.scene.update(BASIC_DIE_SECONDS / 2)
+
+        self.assertFalse(self.scene.finished)
+        self.assertIsNone(self.scene.result)
+
+        self.scene.update(VICTORY_SCREEN_DELAY_SECONDS - 0.01)
+        self.assertFalse(self.scene.finished)
+
+        self.scene.update(0.01)
+
+        self.assertTrue(self.scene.finished)
+        self.assertIs(self.scene.result, BattleResult.VICTORY)
 
     def test_reset_map_clears_pause_and_result_state(self):
         self.scene.paused = True
         self.scene.finished = True
         self.scene.result = BattleResult.QUIT
         self.scene.exit_requested = True
+        self.scene.victory_screen_delay_remaining = 0.1
 
         self.scene.reset_map()
 
@@ -2570,6 +2626,7 @@ class BattleSceneFlowTests(unittest.TestCase):
         self.assertFalse(self.scene.finished)
         self.assertIsNone(self.scene.result)
         self.assertFalse(self.scene.exit_requested)
+        self.assertIsNone(self.scene.victory_screen_delay_remaining)
 
 
 class BattleSceneHpTrailTests(unittest.TestCase):
@@ -3296,8 +3353,10 @@ class BattleSceneRecordTests(unittest.TestCase):
 
     def test_victory_records_the_clear_time(self):
         self.scene.waves_cleared = True
+        self.scene.clear_time = 0.25
 
-        self.scene.update(0.25)
+        self.scene.update(0.0)
+        self.scene.update(VICTORY_SCREEN_DELAY_SECONDS)
 
         self.assertIs(self.scene.result, BattleResult.VICTORY)
         self.assertAlmostEqual(self.scene.clear_time, 0.25)
