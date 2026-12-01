@@ -430,9 +430,9 @@ class BasicEnemyRevivalTests(unittest.TestCase):
 
     def test_revival_chance_is_embedded_when_spawned(self):
         reviver = self._enemy([0.05, 0.0])
-        survivor = self._enemy([0.5])
+        survivor = self._enemy([0.15])
 
-        self.assertEqual(BASIC_ENEMY_REVIVE_CHANCE, 0.10)
+        self.assertEqual(BASIC_ENEMY_REVIVE_CHANCE, 0.15)
         self.assertTrue(reviver.will_revive)
         self.assertFalse(survivor.will_revive)
         self.assertIsNone(survivor.revive_type)

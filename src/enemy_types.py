@@ -24,8 +24,8 @@ def _supports_animation_sheet(animation_sheet):
     return callable(getattr(animation_sheet, "clip_composite_draw", None))
 
 
-# 기본 적이 생성될 때 10% 확률로 부활하도록 내장한다.
-BASIC_ENEMY_REVIVE_CHANCE = 0.10
+# 기본 적이 생성될 때 15% 확률로 부활하도록 내장한다.
+BASIC_ENEMY_REVIVE_CHANCE = 0.15
 BASIC_ENEMY_REVIVE_DELAY_SECONDS = 1.0
 BASIC_ENEMY_REVIVE_HEALTH_RATIO = 0.5
 BASIC_ENEMY_REVIVE_TYPES = (
