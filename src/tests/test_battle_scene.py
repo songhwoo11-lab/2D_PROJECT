@@ -55,6 +55,7 @@ from game_config import (
     PLAYER_RADIUS,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
+    TOTAL_WAVES,
     WORLD_HEIGHT,
     WORLD_WIDTH,
     player_max_hp,
@@ -79,7 +80,7 @@ from weapon import (
     MACHINE_GUN_GUN_ID,
     RIFLE_GUN_ID,
 )
-from waves import WaveDirector, wave_stat_multiplier
+from waves import WaveDirector, wave_composition, wave_enemy_count, wave_stat_multiplier
 
 PLAYER_DEFEAT_DELAY_SECONDS = (
     PLAYER_DIE_INTRO_HOLD_SECONDS
@@ -341,6 +342,57 @@ class BattleSceneWaveTests(unittest.TestCase):
         )
 
         self.assertIs(enemy.animation_sheet, sheet)
+
+    def test_final_wave_animation_sheets_run_through_scene_update_and_draw(self):
+        sheets = {
+            enemy_type: AnimationSheetStub()
+            for enemy_type in EnemyType
+        }
+        scene = make_scene(
+            total_waves=TOTAL_WAVES,
+            spawn_rate=1000,
+            assassin_animation_sheet=sheets[EnemyType.ASSASSIN],
+            basic_animation_sheet=sheets[EnemyType.BASIC],
+            explosive_animation_sheet=sheets[EnemyType.EXPLOSIVE],
+            archer_animation_sheet=sheets[EnemyType.ARCHER],
+            tanker_animation_sheet=sheets[EnemyType.TANKER],
+        )
+        self.addCleanup(scene.close)
+        scene.player.animation_sheet = AnimationSheetStub()
+        scene.wave_director.current_wave = TOTAL_WAVES
+        scene.wave_director._queue.clear()
+        scene.wave_director.spawned_count = wave_enemy_count(TOTAL_WAVES)
+        scene.wave_banner_remaining = 0.0
+        enemy_count = 0
+        for enemy_type, count in wave_composition(TOTAL_WAVES).items():
+            for index in range(count):
+                angle = (enemy_count + index) * 2 * math.pi / wave_enemy_count(
+                    TOTAL_WAVES
+                )
+                scene.spawn_enemy(
+                    enemy_type,
+                    scene.player.x + math.cos(angle) * 200,
+                    scene.player.y + math.sin(angle) * 200,
+                )
+            enemy_count += count
+
+        scene.update(1 / 60)
+
+        self.assertEqual(len(alive_enemies()), wave_enemy_count(TOTAL_WAVES))
+        with mock.patch("battle_scene.draw_hud"), mock.patch(
+            "battle_scene.draw_centered_text"
+        ), mock.patch(
+            "enemy_types.pico2d.SDL_SetTextureBlendMode",
+            return_value=0,
+        ), mock.patch(
+            "enemy_types.pico2d.SDL_SetTextureAlphaMod",
+            return_value=0,
+        ), mock.patch(
+            "enemy_types.pico2d.draw_line",
+        ):
+            scene.draw(lambda *args: None)
+
+        self.assertTrue(all(sheet.clips for sheet in sheets.values()))
 
     def test_explosive_animation_sheet_is_passed_to_spawned_explosive_enemies(self):
         sheet = AnimationSheetStub()
