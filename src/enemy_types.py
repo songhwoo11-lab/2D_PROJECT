@@ -83,6 +83,7 @@ EXPLOSIVE_DIE_ANIMATION_SECONDS = (
     * EXPLOSIVE_ANIMATION_FRAMES_PER_ACTION
     / EXPLOSIVE_DIE_FRAMES
 )
+EXPLOSIVE_PLAYER_KILL_ENEMY_DAMAGE_MULTIPLIER = 0.5
 LEGACY_EXPLOSION_ANIMATION_SECONDS = 0.8
 
 TANKER_ANIMATION_FRAME_WIDTH = 128
@@ -1903,6 +1904,7 @@ class ExplosiveEnemy(Enemy):
         self._animation_duration = 0.0
         self._attack_hit_done = False
         self._die_explosion_done = False
+        self._killed_by_player = False
         self._pending_attack_resume_elapsed = None
         self._detonation_origin = None
         self._legacy_explosion_remaining = 0.0
@@ -2034,6 +2036,7 @@ class ExplosiveEnemy(Enemy):
             # 재생하고, 13번째 프레임(레거시에서는 0.8초 후)에 폭발한다.
             self._detonation_origin = (self.x, self.y)
             self._die_explosion_done = False
+            self._killed_by_player = source != DAMAGE_SOURCE_EXPLOSION
             if self._animation_enabled:
                 self._set_animation(
                     ExplosiveAnimation.DIE,
@@ -2189,12 +2192,19 @@ class ExplosiveEnemy(Enemy):
         self._resolve_explosion(target, origin_x, origin_y)
 
     def _resolve_explosion(self, target, x, y):
+        damage = self.attack_damage
+        if (
+            target is ExplosionTarget.ENEMIES_ONLY
+            and self._killed_by_player
+        ):
+            damage *= EXPLOSIVE_PLAYER_KILL_ENEMY_DAMAGE_MULTIPLIER
         if target is ExplosionTarget.PLAYER_ONLY:
             self._apply_explosion(
                 target,
                 x,
                 y,
                 self.PLAYER_ATTACK_RADIUS,
+                damage,
                 player=self.player,
             )
         else:
@@ -2203,16 +2213,17 @@ class ExplosiveEnemy(Enemy):
                 x,
                 y,
                 self.DEATH_EXPLOSION_RADIUS,
+                damage,
                 player=None,
             )
         self._notify_explosion()
 
-    def _apply_explosion(self, target, x, y, radius, player=None):
+    def _apply_explosion(self, target, x, y, radius, damage, player=None):
         explosion = Explosion(
             x,
             y,
             radius,
-            self.attack_damage,
+            damage,
             target,
             owner=self,
         )

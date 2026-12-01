@@ -51,6 +51,7 @@ from enemy_types import (
     EXPLOSIVE_DIE_EXPLOSION_FRAME,
     EXPLOSIVE_DIE_FRAMES,
     EXPLOSIVE_DIE_SECONDS,
+    EXPLOSIVE_PLAYER_KILL_ENEMY_DAMAGE_MULTIPLIER,
     LEGACY_EXPLOSION_ANIMATION_SECONDS,
     ArcherAnimation,
     ArcherEnemy,
@@ -968,6 +969,11 @@ class ExplosiveEnemyRadiusTests(unittest.TestCase):
         explosion = FakeExplosion.calls[0]
         self.assertEqual(explosion.radius, 200.0)
         self.assertEqual(explosion.target.value, "enemies")
+        self.assertEqual(
+            explosion.damage,
+            enemy.attack_damage
+            * EXPLOSIVE_PLAYER_KILL_ENEMY_DAMAGE_MULTIPLIER,
+        )
 
 
 class ExplosiveAnimationTests(unittest.TestCase):
@@ -1159,6 +1165,7 @@ class ExplosiveAnimationTests(unittest.TestCase):
         self.assertEqual(explosion.radius, ExplosiveEnemy.PLAYER_ATTACK_RADIUS)
         self.assertEqual(explosion.target.value, "player")
         self.assertIs(explosion.player, player)
+        self.assertEqual(explosion.damage, enemy.attack_damage)
         self.assertEqual(explosion.x, 300.0)
         self.assertEqual(explosion.y, 400.0)
         self.assertEqual(exploded, [1])
@@ -1208,6 +1215,11 @@ class ExplosiveAnimationTests(unittest.TestCase):
         self.assertEqual(explosion.target.value, "enemies")
         self.assertEqual(explosion.x, 300.0)
         self.assertEqual(explosion.y, 400.0)
+        self.assertEqual(
+            explosion.damage,
+            enemy.attack_damage
+            * EXPLOSIVE_PLAYER_KILL_ENEMY_DAMAGE_MULTIPLIER,
+        )
         self.assertEqual(exploded, [1])
 
         with patch("enemy_types.Explosion", FakeExplosion):
@@ -1274,6 +1286,7 @@ class ExplosiveAnimationTests(unittest.TestCase):
         self.assertEqual(explosion.target.value, "enemies")
         self.assertEqual(explosion.x, 300.0)
         self.assertEqual(explosion.y, 400.0)
+        self.assertEqual(explosion.damage, enemy.attack_damage)
         self.assertEqual(exploded, [1])
 
     def test_explosion_source_death_without_a_sheet_waits_for_the_legacy_delay(self):
@@ -1295,6 +1308,7 @@ class ExplosiveAnimationTests(unittest.TestCase):
 
         self.assertEqual(len(FakeExplosion.calls), 1)
         self.assertEqual(FakeExplosion.calls[0].target.value, "enemies")
+        self.assertEqual(FakeExplosion.calls[0].damage, enemy.attack_damage)
         self.assertFalse(enemy.is_explosion_animating)
 
 

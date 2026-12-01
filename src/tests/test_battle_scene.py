@@ -1762,7 +1762,7 @@ class BattleSceneRewardTests(unittest.TestCase):
             self.scene.player.x + 300,
             self.scene.player.y,
         )
-        victim.hp = 10
+        victim.hp = 5
         victim.move_speed = 0.0
         bomber = self.scene._spawn_wave_enemy(
             EnemyType.EXPLOSIVE,
@@ -1796,7 +1796,7 @@ class BattleSceneRewardTests(unittest.TestCase):
             scene.player.x + 400,
             scene.player.y,
         )
-        victim.hp = 10
+        victim.hp = 5
         victim.move_speed = 0.0
         bomber = scene._spawn_wave_enemy(
             EnemyType.EXPLOSIVE,
@@ -2091,7 +2091,7 @@ class BattleSceneEnemyRevivalTests(unittest.TestCase):
         bomber = scene.spawn_enemy(
             EnemyType.EXPLOSIVE, victim.x + 10, victim.y
         )
-        victim.hp = 10
+        victim.hp = 5
         victim.move_speed = 0.0
 
         bomber.take_damage(bomber.hp)
