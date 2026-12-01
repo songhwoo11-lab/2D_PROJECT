@@ -39,6 +39,7 @@ LOBBY_PORTAL_ENTRY_SOUND_FILE = "in lobby portal.mp3"
 LOBBY_TO_BATTLE_SOUND_FILE = "lobby to portal.mp3"
 BATTLE_PORTAL_EXIT_SOUND_FILE = "out battle portal.mp3"
 OVERHEAT_SOUND_FILE = "overheat sound.mp3"
+DAMAGE_SOUND_FILE = "damage.mp3"
 BOOM_SOUND_FILE = "boom.wav"
 BUY_GUN_SOUND_FILE = "buy gun.mp3"
 GUN_LEVEL_UP_SOUND_FILE = "gun level up.mp3"
@@ -76,6 +77,7 @@ SFX_VOLUME_FILES = frozenset(
         MACHINE_GUN_SHOT_SOUND_FILE,
         BATTLE_PORTAL_EXIT_SOUND_FILE,
         OVERHEAT_SOUND_FILE,
+        DAMAGE_SOUND_FILE,
         PISTOL_SHOT_SOUND_FILE,
         RIFLE_SHOT_SOUND_FILE,
         VICTORY_MUSIC_FILE,

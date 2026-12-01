@@ -76,6 +76,7 @@ class Player:
         self.render_scale = None
         self._invulnerability_remaining = 0.0
         self._hit_flash_remaining = 0.0
+        self._damage_callback = None
         self.reset_animation()
 
     @property
@@ -214,6 +215,8 @@ class Player:
             return self.is_defeated
         self.hp = max(0, self.hp - amount)
         if amount > 0:
+            if self._damage_callback is not None:
+                self._damage_callback()
             self._invulnerability_remaining = PLAYER_INVULNERABILITY_SECONDS
             self._hit_flash_remaining = PLAYER_HIT_FLASH_SECONDS
             if self.is_defeated:
@@ -221,6 +224,9 @@ class Player:
             else:
                 self.start_hit_animation()
         return self.is_defeated
+
+    def set_damage_callback(self, callback):
+        self._damage_callback = callback
 
     def heal(self, amount):
         if amount < 0:

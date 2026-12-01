@@ -11,6 +11,7 @@ from audio import (
     BATTLE_MUSIC_FILE,
     BATTLE_PORTAL_EXIT_SOUND_FILE,
     BOOM_SOUND_FILE,
+    DAMAGE_SOUND_FILE,
     DEFEAT_MUSIC_FILE,
     MACHINE_GUN_SHOT_SOUND_FILE,
     OVERHEAT_SOUND_FILE,
@@ -235,6 +236,7 @@ class BattleScene:
             else revive_random_source
         )
         self.audio = audio
+        self.player.set_damage_callback(self._play_damage_sound)
         self._wave_music_started = False
         self.initial_player_position = (player.x, player.y)
         self.portal_transition_active = bool(portal_transition)
@@ -318,10 +320,15 @@ class BattleScene:
         self._start_battle_music()
 
     def close(self):
+        self.player.set_damage_callback(None)
         self._set_render_scale(1.0)
         self.camera.reset_zoom()
         self.visual_effects.clear()
         game_world.clear()
+
+    def _play_damage_sound(self):
+        if self.audio is not None:
+            self.audio.play_sound(DAMAGE_SOUND_FILE)
 
     def _apply_player_max_hp(self):
         """Set the player's HP to the value defined for this difficulty."""

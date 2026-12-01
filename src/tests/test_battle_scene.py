@@ -7,6 +7,7 @@ from audio import (
     BATTLE_MUSIC_FILE,
     BATTLE_PORTAL_EXIT_SOUND_FILE,
     BOOM_SOUND_FILE,
+    DAMAGE_SOUND_FILE,
     DEFEAT_MUSIC_FILE,
     MACHINE_GUN_SHOT_SOUND_FILE,
     OVERHEAT_SOUND_FILE,
@@ -1122,9 +1123,12 @@ class BattleSceneShotSoundTests(unittest.TestCase):
             scene.update(scene.gun.fire_interval_seconds + 0.001)
         scene.update(scene.gun.fire_interval_seconds + 0.001)
 
-        shot_events = audio.events[:-1]
         self.assertEqual(
-            shot_events,
+            [
+                event
+                for event in audio.events
+                if event == ("play_sound", RIFLE_SHOT_SOUND_FILE)
+            ],
             [("play_sound", RIFLE_SHOT_SOUND_FILE)] * scene.gun.magazine_size,
         )
         self.assertEqual(
@@ -1155,7 +1159,13 @@ class BattleSceneExplosionSoundTests(unittest.TestCase):
         scene.update(0.0)
         scene.update(LEGACY_EXPLOSION_ANIMATION_SECONDS)
 
-        self.assertEqual(audio.events, [("play_sound", BOOM_SOUND_FILE)])
+        self.assertEqual(
+            audio.events,
+            [
+                ("play_sound", DAMAGE_SOUND_FILE),
+                ("play_sound", BOOM_SOUND_FILE),
+            ],
+        )
 
     def test_killing_an_explosive_enemy_plays_boom_once(self):
         audio = RecordingAudio()
@@ -2542,6 +2552,37 @@ class BattleSceneHpTrailTests(unittest.TestCase):
 
         self.assertEqual(self.scene.player.hp, max_hp - 20)
         self.assertEqual(self.scene.player.hp_trail.value, max_hp)
+
+    def test_enemy_damage_plays_damage_sound_once_per_successful_hit(self):
+        audio = RecordingAudio()
+        scene = make_scene(total_waves=1, spawn_rate=1000, audio=audio)
+        audio.events.clear()
+        player = scene.player
+        enemy = scene.spawn_enemy(
+            EnemyType.BASIC,
+            player.x + 1,
+            player.y,
+        )
+
+        enemy._apply_melee_damage()
+        enemy._apply_melee_damage()
+
+        self.assertEqual(
+            audio.events,
+            [("play_sound", DAMAGE_SOUND_FILE)],
+        )
+
+        player._invulnerability_remaining = 0.0
+        enemy._apply_melee_damage()
+
+        self.assertEqual(
+            audio.events,
+            [
+                ("play_sound", DAMAGE_SOUND_FILE),
+                ("play_sound", DAMAGE_SOUND_FILE),
+            ],
+        )
+        scene.close()
 
     def test_enemy_hp_trail_lingers_after_damage(self):
         enemy = self.scene.spawn_enemy(
