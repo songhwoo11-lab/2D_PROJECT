@@ -1,6 +1,6 @@
 import unittest
 
-from audio import PISTOL_SHOT_SOUND_FILE
+from audio import FIRE_MODE_SWITCH_SOUND_FILE, PISTOL_SHOT_SOUND_FILE
 import game_world
 from enemy import EnemyType
 from game_config import SCREEN_HEIGHT, SCREEN_WIDTH, WORLD_HEIGHT, WORLD_WIDTH
@@ -107,10 +107,14 @@ class TutorialSceneTests(unittest.TestCase):
 
         scene.mouse_down("left")
         scene.update(0.0)
+        scene.key_down("e")
 
         self.assertEqual(
             audio.events,
-            [("play_sound", PISTOL_SHOT_SOUND_FILE, None)],
+            [
+                ("play_sound", PISTOL_SHOT_SOUND_FILE, None),
+                ("play_sound", FIRE_MODE_SWITCH_SOUND_FILE, None),
+            ],
         )
 
     def test_target_flips_to_face_player(self):

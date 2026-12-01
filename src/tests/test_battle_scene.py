@@ -10,6 +10,7 @@ from audio import (
     COUNTDOWN_SOUND_FILE,
     DAMAGE_SOUND_FILE,
     DEFEAT_MUSIC_FILE,
+    FIRE_MODE_SWITCH_SOUND_FILE,
     MACHINE_GUN_SHOT_SOUND_FILE,
     OVERHEAT_SOUND_FILE,
     PISTOL_SHOT_SOUND_FILE,
@@ -1089,6 +1090,21 @@ class BattleSceneShotSoundTests(unittest.TestCase):
         scene.update(0.0)
         scene.mouse_up("left")
         scene.gun.cooldown_remaining = 0.0
+
+    def test_fire_mode_switch_plays_sound_once_per_change(self):
+        scene, audio = self.make_audio_scene()
+
+        scene.key_down("e")
+        scene.key_up("e")
+        scene.key_down("e")
+
+        self.assertEqual(
+            audio.events,
+            [
+                ("play_sound", FIRE_MODE_SWITCH_SOUND_FILE),
+                ("play_sound", FIRE_MODE_SWITCH_SOUND_FILE),
+            ],
+        )
 
     def test_every_pistol_shot_plays_the_sound_once(self):
         scene, audio = self.make_audio_scene()

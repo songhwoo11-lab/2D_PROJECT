@@ -14,6 +14,7 @@ from audio import (
     COUNTDOWN_SOUND_FILE,
     DAMAGE_SOUND_FILE,
     DEFEAT_MUSIC_FILE,
+    FIRE_MODE_SWITCH_SOUND_FILE,
     MACHINE_GUN_SHOT_SOUND_FILE,
     OVERHEAT_SOUND_FILE,
     PISTOL_SHOT_SOUND_FILE,
@@ -422,6 +423,13 @@ class BattleScene:
         if play_sound is not None:
             play_sound(sound_file)
 
+    def _play_fire_mode_switch_sound(self):
+        if self.audio is None:
+            return
+        play_sound = getattr(self.audio, "play_sound", None)
+        if play_sound is not None:
+            play_sound(FIRE_MODE_SWITCH_SOUND_FILE)
+
     def _play_reload_sound(self):
         if self.audio is None:
             return
@@ -784,6 +792,7 @@ class BattleScene:
             self.gun.heat_enabled = not self.debug_mode
         elif key == "e":
             self.gun.toggle_mode()
+            self._play_fire_mode_switch_sound()
         elif key == "r":
             self._start_reload()
 
