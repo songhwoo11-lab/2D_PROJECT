@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from dev_settings import GUN_ENV
 from game_state import GameState
-from main import GameApp
+from game_app import GameApp
 from weapon import (
     DEFAULT_GUN_ID,
     MACHINE_GUN_GUN_ID,

@@ -29,7 +29,7 @@ from game_config import (
 from game_state import GameState
 from lobby_map import LOBBY_NODE_BY_KEY, LOBBY_START_KEY
 from lobby_scene import PORTAL_ENTRY_SECONDS, gun_select_difficulty_button_rect
-from main import (
+from game_app import (
     ASSET_DIRECTORY,
     BATTLE_ENTRY_LOADING_SECONDS,
     EXIT_DIALOG_BUTTON_BOTTOM,
@@ -134,7 +134,7 @@ class GameAppStartupTests(unittest.TestCase):
     def test_draw_loading_screen_draws_loading_text_and_presents_the_canvas(self):
         app = GameApp()
         pico2d_module = Mock()
-        with patch("main.draw_centered_text") as draw_text:
+        with patch("game_app.draw_centered_text") as draw_text:
             app.draw_loading_screen(pico2d_module)
 
         pico2d_module.load_font.assert_called_once_with(
@@ -164,7 +164,7 @@ class GameAppStartupTests(unittest.TestCase):
         app.assets["portal_image"] = portal_image
         pico2d_module = Mock()
 
-        with patch("main.draw_centered_text"):
+        with patch("game_app.draw_centered_text"):
             app.draw_loading_screen(pico2d_module, present=False)
 
         portal_image.draw.assert_called_once_with(
@@ -181,7 +181,7 @@ class GameAppStartupTests(unittest.TestCase):
         app.assets["portal_image"] = portal_image
         pico2d_module = Mock()
 
-        with patch("main.draw_centered_text"):
+        with patch("game_app.draw_centered_text"):
             app.draw_loading_screen(
                 pico2d_module, present=False, show_portal=False
             )
@@ -192,8 +192,8 @@ class GameAppStartupTests(unittest.TestCase):
     def test_run_initializes_the_game_before_entering_the_main_loop(self):
         app = GameApp()
         app.running = False
-        with patch("main.pico2d.open_canvas"), patch("main.pico2d.close_canvas"), patch(
-            "main.pico2d.show_cursor"
+        with patch("game_app.pico2d.open_canvas"), patch("game_app.pico2d.close_canvas"), patch(
+            "game_app.pico2d.show_cursor"
         ), patch.object(app, "initialize") as initialize, patch.object(
             app, "save_progress"
         ):
@@ -646,8 +646,8 @@ class SceneSwitchTests(unittest.TestCase):
         self.assertTrue(self.app.scene.paused)
 
     def test_cursor_visibility_follows_the_active_scene(self):
-        with patch("main.pico2d.hide_cursor") as hide, patch(
-            "main.pico2d.show_cursor"
+        with patch("game_app.pico2d.hide_cursor") as hide, patch(
+            "game_app.pico2d.show_cursor"
         ) as show:
             self.app.scene.shows_system_cursor = False
 
@@ -1081,7 +1081,7 @@ class SaveExitIntegrationTests(unittest.TestCase):
             app = self.make_loaded_app(temp_dir)
 
             with patch(
-                "main.write_save_data", side_effect=SaveDataError("disk full")
+                "game_app.write_save_data", side_effect=SaveDataError("disk full")
             ):
                 self.assertFalse(app.save_progress())
 
@@ -1137,8 +1137,8 @@ class ExitConfirmationTests(unittest.TestCase):
         yes_center_x = (EXIT_DIALOG_YES_RECT[0] + EXIT_DIALOG_YES_RECT[2]) / 2
         no_center_x = (EXIT_DIALOG_NO_RECT[0] + EXIT_DIALOG_NO_RECT[2]) / 2
 
-        with patch("main.draw_centered_text") as centered_text, patch(
-            "main.draw_text_at_center"
+        with patch("game_app.draw_centered_text") as centered_text, patch(
+            "game_app.draw_text_at_center"
         ) as text_at_center:
             self.app.draw_exit_confirmation(pico2d_module)
 
@@ -1291,8 +1291,8 @@ class ExitConfirmationTests(unittest.TestCase):
         sfx_plus_x, sfx_plus_y = center(VOLUME_SETTINGS_SFX_PLUS_RECT)
         back_x, back_y = center(VOLUME_SETTINGS_BACK_RECT)
 
-        with patch("main.draw_centered_text") as centered_text, patch(
-            "main.draw_text_at_center"
+        with patch("game_app.draw_centered_text") as centered_text, patch(
+            "game_app.draw_text_at_center"
         ) as text_at_center:
             self.app.draw_exit_confirmation(pico2d_module)
 

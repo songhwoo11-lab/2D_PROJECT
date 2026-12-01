@@ -5,7 +5,7 @@ import unittest
 from battle_scene import BattleResult
 from game_config import LOBBY_PLAYER_START_X, LOBBY_PLAYER_START_Y
 from lobby_scene import LobbyScene
-from main import TITLE_RETURN_LOADING_SECONDS, GameApp
+from game_app import TITLE_RETURN_LOADING_SECONDS, GameApp
 from player import Player
 
 
